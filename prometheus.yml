@@ -1,0 +1,7 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: 'whisper-app'
+    static_configs:
+      - targets: ['whisper-app:5000']
