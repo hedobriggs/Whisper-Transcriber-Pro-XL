@@ -20,16 +20,16 @@ printed at start-up. Set SECRET_KEY too so logins survive a restart.
 import hmac
 import os
 import secrets
-import tempfile
+import uuid
 from functools import wraps
 
-import noisereduce as nr
-import soundfile as sf
-from pydub import AudioSegment
-from flask import Flask, request, jsonify, render_template_string, session, redirect, url_for
+from flask import (Flask, request, jsonify, render_template_string, session, redirect,
+                   url_for, send_file, abort)
 
 import diarize
 import engine
+import jobs
+import store
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
@@ -51,34 +51,6 @@ try:
     metrics = PrometheusMetrics(app)
 except ImportError:
     pass
-
-def to_wav(input_path: str) -> str:
-    """Decode any audio/video file to 16 kHz mono WAV."""
-    audio = AudioSegment.from_file(input_path).set_channels(1).set_frame_rate(16000)
-    wav_path = tempfile.NamedTemporaryFile(delete=False, suffix="_16k.wav").name
-    audio.export(wav_path, format="wav")
-    return wav_path
-
-
-def enhance_audio(input_path: str) -> str:
-    audio = AudioSegment.from_file(input_path)
-    audio = audio.set_channels(1)
-
-    change_in_dbfs = -20.0 - audio.dBFS
-    audio = audio.apply_gain(change_in_dbfs)
-
-    raw_wav_path = tempfile.NamedTemporaryFile(delete=False, suffix="_raw.wav").name
-    audio.export(raw_wav_path, format="wav")
-
-    data, samplerate = sf.read(raw_wav_path)
-    reduced = nr.reduce_noise(y=data, sr=samplerate, stationary=False)
-
-    enhanced_path = tempfile.NamedTemporaryFile(delete=False, suffix="_enhanced.wav").name
-    sf.write(enhanced_path, reduced, samplerate)
-
-    os.remove(raw_wav_path)
-    return enhanced_path
-
 
 def login_required(f):
     @wraps(f)
@@ -398,7 +370,7 @@ HTML_PAGE = """
     margin-bottom: 8px;
     display: block;
   }
-  select {
+  select, .controls input {
     width: 100%;
     background: rgba(255,255,255,0.05);
     color: #eee;
@@ -409,7 +381,10 @@ HTML_PAGE = """
     outline: none;
     cursor: pointer;
   }
-  select:focus { border-color: #6c5ce7; }
+  select:focus, .controls input:focus { border-color: #6c5ce7; }
+  .controls input { cursor: text; }
+  .controls + .controls { margin-top: 16px; }
+  .controls select + .field-label { margin-top: 12px; }
 
   .toggle-row {
     display: flex;
@@ -481,6 +456,11 @@ HTML_PAGE = """
     font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
     color: #7a819c; margin: 26px 0 10px; display: none; font-weight: 600;
   }
+  .job-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .job-item { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px;
+    border-radius: 8px; background: rgba(255,255,255,0.04); cursor: pointer; font-size: 13px; color: #cfd3e6; }
+  .job-item:hover { background: rgba(255,255,255,0.08); }
+  .job-item .meta { color: #7a819c; white-space: nowrap; }
   .result-box {
     background: rgba(255,255,255,0.04);
     border: 1px solid rgba(255,255,255,0.08);
@@ -542,6 +522,12 @@ HTML_PAGE = """
     </div>
 
     <div class="controls">
+      <span class="field-label">Project</span>
+      <input type="text" id="projectInput" placeholder="e.g. Seasoning taste test, Leeds" list="projectList">
+      <datalist id="projectList"></datalist>
+    </div>
+
+    <div class="controls">
       <span class="field-label">Model Size</span>
       <select id="modelSelect">
         <option value="base">Base — fast, good accuracy</option>
@@ -587,6 +573,9 @@ HTML_PAGE = """
     <div class="result-box" id="resultBox"></div>
 
     <button class="save-btn" id="saveBtn">💾 Save Transcript (.txt)</button>
+
+    <div class="result-label" style="display:block; margin-top:28px;">Recent transcripts</div>
+    <div id="jobList" class="job-list"></div>
   </div>
 </div>
 
@@ -609,6 +598,7 @@ HTML_PAGE = """
 
   let selectedFile = null;
   let lastTranscript = '';
+  let lastFileName = null;
 
   dropzone.addEventListener('click', () => fileInput.click());
   dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
@@ -647,24 +637,18 @@ HTML_PAGE = """
 
     const formData = new FormData();
     formData.append('file', selectedFile);
+    formData.append('project', document.getElementById('projectInput').value);
     formData.append('model', modelSelect.value);
     formData.append('enhance', enhanceToggle.checked ? 'true' : 'false');
     formData.append('speakers', document.getElementById('speakerSelect').value);
     formData.append('num_speakers', document.getElementById('numSpeakers').value);
 
     try {
-      const response = await fetch('/transcribe', { method: 'POST', body: formData });
+      const response = await fetch('/api/jobs', { method: 'POST', body: formData });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Something went wrong.');
-
-      lastTranscript = data.text;
-      resultBox.textContent = data.text;
-      if (data.flagged) {
-        showError(data.flagged + ' passage(s) flagged for review (low confidence or possible invented text).');
-      }
-      resultBox.style.display = 'block';
-      resultLabel.style.display = 'block';
-      saveBtn.style.display = 'block';
+      refreshJobs();
+      await waitForJob(data.id);
     } catch (err) {
       showError(err.message);
     } finally {
@@ -679,7 +663,7 @@ HTML_PAGE = """
     const blob = new Blob([lastTranscript], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const baseName = selectedFile ? selectedFile.name.replace(/\\.[^/.]+$/, '') : 'transcript';
+    const baseName = lastFileName ? lastFileName.replace(/\\.[^/.]+$/, '') : 'transcript';
     a.href = url;
     a.download = baseName + '.txt';
     document.body.appendChild(a);
@@ -687,6 +671,59 @@ HTML_PAGE = """
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   });
+
+  async function waitForJob(id) {
+    while (true) {
+      const job = await (await fetch('/api/jobs/' + id)).json();
+      if (job.status === 'done') { showJob(job); refreshJobs(); return; }
+      if (job.status === 'failed') { refreshJobs(); throw new Error(job.error || 'Transcription failed.'); }
+      statusText.textContent = job.status === 'queued'
+        ? 'Waiting in the queue...'
+        : 'Transcribing... ' + Math.round(job.progress * 100) + '%';
+      await new Promise(r => setTimeout(r, 2000));
+    }
+  }
+
+  function showJob(job) {
+    lastTranscript = job.text || '';
+    lastFileName = job.filename;
+    resultBox.textContent = lastTranscript;
+    errorText.style.display = 'none';
+    if (job.flagged) {
+      showError(job.flagged + ' passage(s) flagged for review (low confidence or possible invented text).');
+    }
+    resultBox.style.display = 'block';
+    resultLabel.style.display = 'block';
+    saveBtn.style.display = 'block';
+  }
+
+  async function openJob(id) {
+    const job = await (await fetch('/api/jobs/' + id)).json();
+    if (job.status === 'done') showJob(job);
+    else if (job.status === 'failed') showError(job.error || 'Transcription failed.');
+  }
+
+  async function refreshJobs() {
+    const list = document.getElementById('jobList');
+    const jobsData = await (await fetch('/api/jobs')).json();
+    list.replaceChildren(...jobsData.map(j => {
+      const row = document.createElement('div');
+      row.className = 'job-item';
+      const name = document.createElement('span');
+      name.textContent = j.project + ' · ' + j.filename;
+      const meta = document.createElement('span');
+      meta.className = 'meta';
+      meta.textContent = j.status === 'running' ? Math.round(j.progress * 100) + '%' : j.status;
+      row.append(name, meta);
+      row.addEventListener('click', () => openJob(j.id));
+      return row;
+    }));
+    const projects = await (await fetch('/api/projects')).json();
+    document.getElementById('projectList').replaceChildren(...projects.map(p => {
+      const o = document.createElement('option'); o.value = p.name; return o;
+    }));
+  }
+  refreshJobs();
 
   function showError(msg) {
     errorText.textContent = msg;
@@ -728,17 +765,28 @@ def index():
     return render_template_string(HTML_PAGE)
 
 
-@app.route("/transcribe", methods=["POST"])
-@login_required
-def transcribe():
+def _api_login_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if not session.get("logged_in"):
+            return jsonify({"error": "Please sign in."}), 401
+        return f(*args, **kwargs)
+    return decorated
+
+
+@app.route("/api/jobs", methods=["POST"])
+@_api_login_required
+def create_job():
     if "file" not in request.files:
         return jsonify({"error": "No file uploaded."}), 400
 
     uploaded_file = request.files["file"]
+    if uploaded_file.filename == "":
+        return jsonify({"error": "No file selected."}), 400
+
     model_name = request.form.get("model", "base")
     if model_name not in ALLOWED_MODELS:
         return jsonify({"error": "Unknown model."}), 400
-    enhance = request.form.get("enhance", "true") == "true"
     speakers = request.form.get("speakers", "off")
     if speakers != "off" and speakers not in diarize.ROLE_TEMPLATES:
         return jsonify({"error": "Unknown speaker option."}), 400
@@ -749,45 +797,54 @@ def transcribe():
     except ValueError:
         return jsonify({"error": "Number of speakers must be a whole number."}), 400
 
-    if uploaded_file.filename == "":
-        return jsonify({"error": "No file selected."}), 400
+    options = {
+        "model": model_name,
+        "enhance": request.form.get("enhance", "true") == "true",
+        "speakers": speakers,
+        "num_speakers": num_speakers,
+    }
+    # keep the original media: the review editor plays it back
+    suffix = os.path.splitext(uploaded_file.filename)[1].lower()[:10] or ".bin"
+    media_path = os.path.join(store.media_dir(), uuid.uuid4().hex + suffix)
+    uploaded_file.save(media_path)
 
-    suffix = os.path.splitext(uploaded_file.filename)[1] or ".tmp"
-    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-        uploaded_file.save(tmp.name)
-        tmp_path = tmp.name
+    project_id = store.get_or_create_project(request.form.get("project", ""))
+    job_id = store.create_job(project_id, os.path.basename(uploaded_file.filename), media_path, options)
+    jobs.submit(job_id)
+    return jsonify({"id": job_id, "status": "queued"}), 202
 
-    enhanced_path = None
 
-    try:
-        audio_path = tmp_path
-        if enhance:
-            enhanced_path = enhance_audio(tmp_path)
-            audio_path = enhanced_path
+@app.route("/api/jobs")
+@_api_login_required
+def list_jobs():
+    return jsonify(store.list_jobs(request.args.get("project")))
 
-        transcript = engine.transcribe(audio_path, profile=model_name)
-        if speakers != "off":
-            # diarize the original audio: noise reduction can blur voices together
-            wav_path = to_wav(tmp_path)
-            try:
-                diarize.diarize(wav_path, transcript, template=speakers, num_speakers=num_speakers)
-            finally:
-                os.remove(wav_path)
-            text = diarize.format_by_speaker(transcript)
-        else:
-            text = engine.format_with_paragraphs(transcript.segments)
-        flagged = sum(1 for seg in transcript.segments if seg.flags)
 
-        return jsonify({"text": text, "flagged": flagged, "transcript": transcript.to_dict()})
+@app.route("/api/jobs/<job_id>")
+@_api_login_required
+def get_job(job_id):
+    job = store.get_job(job_id)
+    if not job:
+        return jsonify({"error": "Not found."}), 404
+    job.pop("media_path", None)
+    if job["transcript"]:
+        job["flagged"] = sum(1 for seg in job["transcript"]["segments"] if seg["flags"])
+    return jsonify(job)
 
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
 
-    finally:
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
-        if enhanced_path and os.path.exists(enhanced_path):
-            os.remove(enhanced_path)
+@app.route("/api/projects")
+@_api_login_required
+def list_projects():
+    return jsonify(store.list_projects())
+
+
+@app.route("/media/<job_id>")
+@login_required
+def media(job_id):
+    job = store.get_job(job_id, full=False)
+    if not job or not os.path.exists(job["media_path"]):
+        abort(404)
+    return send_file(job["media_path"], conditional=True)
 
 
 if __name__ == "__main__":
@@ -797,4 +854,5 @@ if __name__ == "__main__":
         print("   Login password: set from APP_PASSWORD\n")
     else:
         print(f"   APP_PASSWORD not set. One-time password: {APP_PASSWORD}\n")
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    jobs.resume_pending()
+    app.run(host="0.0.0.0", port=5000, debug=False, threaded=True)
