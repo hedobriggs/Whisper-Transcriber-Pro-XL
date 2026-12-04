@@ -11,9 +11,9 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py .
+COPY app.py engine.py ./
 
-# Whisper downloads models into the user's cache directory.
+# Whisper models download into ~/.cache/huggingface on first use.
 USER app
 
 EXPOSE 5000

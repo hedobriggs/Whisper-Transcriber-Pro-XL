@@ -28,7 +28,7 @@ import soundfile as sf
 from pydub import AudioSegment
 from flask import Flask, request, jsonify, render_template_string, session, redirect, url_for
 
-import whisper
+import engine
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
@@ -43,23 +43,13 @@ _PASSWORD_FROM_ENV = bool(os.environ.get("APP_PASSWORD"))
 APP_PASSWORD = os.environ.get("APP_PASSWORD") or secrets.token_urlsafe(12)
 
 # Only these Whisper models can be requested from the browser.
-ALLOWED_MODELS = {"tiny", "base", "small"}
+ALLOWED_MODELS = set(engine.MODEL_PROFILES)
 
 try:
     from prometheus_flask_exporter import PrometheusMetrics
     metrics = PrometheusMetrics(app)
 except ImportError:
     pass
-
-_loaded_models = {}
-
-
-def get_model(model_name: str):
-    if model_name not in _loaded_models:
-        print(f"Loading Whisper model: {model_name} ...")
-        _loaded_models[model_name] = whisper.load_model(model_name, device="cpu")
-    return _loaded_models[model_name]
-
 
 def enhance_audio(input_path: str) -> str:
     audio = AudioSegment.from_file(input_path)
@@ -79,25 +69,6 @@ def enhance_audio(input_path: str) -> str:
 
     os.remove(raw_wav_path)
     return enhanced_path
-
-
-def format_with_paragraphs(segments, pause_threshold: float = 2.0) -> str:
-    if not segments:
-        return ""
-
-    paragraphs = []
-    current_paragraph = [segments[0]["text"].strip()]
-
-    for i in range(1, len(segments)):
-        gap = segments[i]["start"] - segments[i - 1]["end"]
-        if gap > pause_threshold:
-            paragraphs.append(" ".join(current_paragraph))
-            current_paragraph = [segments[i]["text"].strip()]
-        else:
-            current_paragraph.append(segments[i]["text"].strip())
-
-    paragraphs.append(" ".join(current_paragraph))
-    return "\n\n".join(paragraphs)
 
 
 def login_required(f):
@@ -566,6 +537,8 @@ HTML_PAGE = """
       <select id="modelSelect">
         <option value="base">Base — fast, good accuracy</option>
         <option value="small">Small — slower, better accuracy</option>
+        <option value="large-v3-turbo">Large v3 Turbo — fast, high accuracy</option>
+        <option value="large-v3">Large v3 — slowest, best accuracy and accents</option>
         <option value="tiny">Tiny — fastest, lowest accuracy</option>
       </select>
     </div>
@@ -663,6 +636,9 @@ HTML_PAGE = """
 
       lastTranscript = data.text;
       resultBox.textContent = data.text;
+      if (data.flagged) {
+        showError(data.flagged + ' passage(s) flagged for review (low confidence or possible invented text).');
+      }
       resultBox.style.display = 'block';
       resultLabel.style.display = 'block';
       saveBtn.style.display = 'block';
@@ -757,11 +733,11 @@ def transcribe():
             enhanced_path = enhance_audio(tmp_path)
             audio_path = enhanced_path
 
-        model = get_model(model_name)
-        result = model.transcribe(audio_path)
-        text = format_with_paragraphs(result["segments"])
+        transcript = engine.transcribe(audio_path, profile=model_name)
+        text = engine.format_with_paragraphs(transcript.segments)
+        flagged = sum(1 for seg in transcript.segments if seg.flags)
 
-        return jsonify({"text": text})
+        return jsonify({"text": text, "flagged": flagged, "transcript": transcript.to_dict()})
 
     except Exception as e:
         return jsonify({"error": str(e)}), 500
