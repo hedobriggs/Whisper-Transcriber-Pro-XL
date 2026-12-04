@@ -30,7 +30,9 @@ CREATE TABLE IF NOT EXISTS jobs (
     progress REAL NOT NULL DEFAULT 0,
     error TEXT,
     text TEXT,
-    transcript TEXT,
+    transcript TEXT,               -- AI draft, never changed after the job finishes
+    edited TEXT,                   -- latest human-reviewed version, if any
+    edited_at REAL,
     created_at REAL NOT NULL,
     finished_at REAL
 );
@@ -53,8 +55,16 @@ def db() -> sqlite3.Connection:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
         conn.executescript(SCHEMA)
+        _migrate(conn)
         _local.conn, _local.dir = conn, DATA_DIR
     return conn
+
+
+def _migrate(conn):
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
+    for col, typ in (("edited", "TEXT"), ("edited_at", "REAL")):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} {typ}")
 
 
 def get_or_create_project(name: str) -> str:
@@ -104,10 +114,17 @@ def get_job(job_id: str, full: bool = True) -> Optional[dict]:
         return None
     job = dict(row)
     job["options"] = json.loads(job["options"])
-    job["transcript"] = json.loads(job["transcript"]) if (full and job["transcript"]) else None
+    for key in ("transcript", "edited"):
+        job[key] = json.loads(job[key]) if (full and job[key]) else None
     if not full:
         job.pop("text", None)
     return job
+
+
+def save_edit(job_id: str, transcript: dict, text: str):
+    with db() as conn:
+        conn.execute("UPDATE jobs SET edited = ?, edited_at = ?, text = ? WHERE id = ?",
+                     (json.dumps(transcript), time.time(), text, job_id))
 
 
 def list_jobs(project_id: Optional[str] = None, limit: int = 100):

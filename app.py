@@ -23,12 +23,13 @@ import secrets
 import uuid
 from functools import wraps
 
-from flask import (Flask, request, jsonify, render_template_string, session, redirect,
-                   url_for, send_file, abort)
+from flask import (Flask, request, jsonify, render_template, render_template_string, session,
+                   redirect, url_for, send_file, abort)
 
 import diarize
 import engine
 import jobs
+import review
 import store
 
 app = Flask(__name__)
@@ -456,6 +457,7 @@ HTML_PAGE = """
     font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
     color: #7a819c; margin: 26px 0 10px; display: none; font-weight: 600;
   }
+  .review-link { text-align: center; text-decoration: none; margin-top: 10px; }
   .job-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
   .job-item { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px;
     border-radius: 8px; background: rgba(255,255,255,0.04); cursor: pointer; font-size: 13px; color: #cfd3e6; }
@@ -573,6 +575,7 @@ HTML_PAGE = """
     <div class="result-box" id="resultBox"></div>
 
     <button class="save-btn" id="saveBtn">💾 Save Transcript (.txt)</button>
+    <a class="save-btn review-link" id="reviewLink" href="#">✏️ Review and edit with audio</a>
 
     <div class="result-label" style="display:block; margin-top:28px;">Recent transcripts</div>
     <div id="jobList" class="job-list"></div>
@@ -629,6 +632,7 @@ HTML_PAGE = """
     resultBox.style.display = 'none';
     resultLabel.style.display = 'none';
     saveBtn.style.display = 'none';
+    document.getElementById('reviewLink').style.display = 'none';
 
     transcribeBtn.disabled = true;
     spinner.style.display = 'inline-block';
@@ -695,6 +699,9 @@ HTML_PAGE = """
     resultBox.style.display = 'block';
     resultLabel.style.display = 'block';
     saveBtn.style.display = 'block';
+    const reviewLink = document.getElementById('reviewLink');
+    reviewLink.href = '/review/' + job.id;
+    reviewLink.style.display = 'block';
   }
 
   async function openJob(id) {
@@ -827,9 +834,42 @@ def get_job(job_id):
     if not job:
         return jsonify({"error": "Not found."}), 404
     job.pop("media_path", None)
-    if job["transcript"]:
-        job["flagged"] = sum(1 for seg in job["transcript"]["segments"] if seg["flags"])
+    current = job["edited"] or job["transcript"]
+    job["draft"] = job.pop("transcript")
+    job.pop("edited")
+    job["transcript"] = current
+    job["has_edits"] = job["edited_at"] is not None
+    if current:
+        job["flagged"] = sum(1 for seg in current["segments"] if seg["flags"])
     return jsonify(job)
+
+
+@app.route("/api/jobs/<job_id>/transcript", methods=["PUT"])
+@_api_login_required
+def save_transcript(job_id):
+    job = store.get_job(job_id)
+    if not job:
+        return jsonify({"error": "Not found."}), 404
+    if job["status"] != "done":
+        return jsonify({"error": "This transcript is not finished yet."}), 409
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Expected JSON."}), 400
+    try:
+        transcript, text = review.apply_edits(job["edited"] or job["transcript"], payload)
+    except review.EditError as e:
+        return jsonify({"error": str(e)}), 400
+    store.save_edit(job_id, transcript, text)
+    return jsonify({"ok": True, "text": text, "transcript": transcript})
+
+
+@app.route("/review/<job_id>")
+@login_required
+def review_page(job_id):
+    job = store.get_job(job_id, full=False)
+    if not job:
+        abort(404)
+    return render_template("review.html", job_id=job_id, filename=job["filename"])
 
 
 @app.route("/api/projects")
