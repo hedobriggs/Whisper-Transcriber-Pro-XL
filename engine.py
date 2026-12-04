@@ -113,9 +113,18 @@ def flag_segments(segments: List[Segment]) -> None:
         prev = norm
 
 
+def transcript_from_dict(d: dict) -> Transcript:
+    segments = [Segment(**{**s, "words": [Word(**w) for w in s.get("words", [])]})
+                for s in d.get("segments", [])]
+    return Transcript(**{**d, "segments": segments})
+
+
 def transcribe(audio_path: str, profile: str = "base", language: Optional[str] = None,
-               task: str = "transcribe") -> Transcript:
-    """Transcribe a file. task="translate" gives English output."""
+               task: str = "transcribe", on_progress=None) -> Transcript:
+    """Transcribe a file. task="translate" gives English output.
+
+    on_progress, if given, is called with a fraction from 0 to 1.
+    """
     model = get_model(profile)
     seg_iter, info = model.transcribe(
         audio_path,
@@ -136,6 +145,8 @@ def transcribe(audio_path: str, profile: str = "base", language: Optional[str] =
             words=words, avg_logprob=round(s.avg_logprob, 3),
             no_speech_prob=round(s.no_speech_prob, 3),
         ))
+        if on_progress and info.duration:
+            on_progress(min(s.end / info.duration, 1.0))
     flag_segments(segments)
     return Transcript(
         language=info.language,

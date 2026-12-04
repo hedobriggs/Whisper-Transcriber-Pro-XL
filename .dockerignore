@@ -6,3 +6,5 @@ __pycache__/
 .gitignore
 README.md
 .env
+data/
+tests/
