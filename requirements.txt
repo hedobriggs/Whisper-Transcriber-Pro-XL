@@ -6,3 +6,4 @@ soundfile==0.12.1
 numpy==1.26.4
 prometheus-flask-exporter==0.23.1
 python-docx==1.2.0
+audioop-lts==0.2.2; python_version >= "3.13"
