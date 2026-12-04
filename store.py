@@ -4,6 +4,7 @@ Local storage: SQLite for projects and jobs, a folder for uploaded media.
 Everything lives under DATA_DIR (default ./data). Nothing leaves the machine.
 """
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -36,6 +37,27 @@ CREATE TABLE IF NOT EXISTS jobs (
     created_at REAL NOT NULL,
     finished_at REAL
 );
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'member',   -- admin or member
+    created_at REAL NOT NULL
+);
+-- Append-only record of who did what to each recording and transcript.
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id TEXT,
+    username TEXT,
+    action TEXT NOT NULL,
+    sha256 TEXT,                   -- hash of the file or transcript version acted on
+    details TEXT,
+    at REAL NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS audit_log_no_update BEFORE UPDATE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
 """
 
 _local = threading.local()
@@ -62,7 +84,8 @@ def db() -> sqlite3.Connection:
 
 def _migrate(conn):
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
-    for col, typ in (("edited", "TEXT"), ("edited_at", "REAL")):
+    for col, typ in (("edited", "TEXT"), ("edited_at", "REAL"), ("media_sha256", "TEXT"),
+                     ("created_by", "TEXT"), ("signed_off_by", "TEXT"), ("signed_off_at", "REAL")):
         if col not in cols:
             conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} {typ}")
 
@@ -87,13 +110,15 @@ def list_projects():
     return [dict(r) for r in rows]
 
 
-def create_job(project_id: str, filename: str, media_path: str, options: dict) -> str:
+def create_job(project_id: str, filename: str, media_path: str, options: dict,
+               media_sha256: Optional[str] = None, created_by: Optional[str] = None) -> str:
     jid = uuid.uuid4().hex
     with db() as conn:
         conn.execute(
-            "INSERT INTO jobs (id, project_id, filename, media_path, options, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, 'queued', ?)",
-            (jid, project_id, filename, media_path, json.dumps(options), time.time()))
+            "INSERT INTO jobs (id, project_id, filename, media_path, options, status, created_at,"
+            " media_sha256, created_by) VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?)",
+            (jid, project_id, filename, media_path, json.dumps(options), time.time(),
+             media_sha256, created_by))
     return jid
 
 
@@ -122,9 +147,89 @@ def get_job(job_id: str, full: bool = True) -> Optional[dict]:
 
 
 def save_edit(job_id: str, transcript: dict, text: str):
+    """Save a reviewed version. Any edit cancels an earlier sign-off."""
     with db() as conn:
-        conn.execute("UPDATE jobs SET edited = ?, edited_at = ?, text = ? WHERE id = ?",
+        conn.execute("UPDATE jobs SET edited = ?, edited_at = ?, text = ?,"
+                     " signed_off_by = NULL, signed_off_at = NULL WHERE id = ?",
                      (json.dumps(transcript), time.time(), text, job_id))
+
+
+def sign_off(job_id: str, username: str):
+    with db() as conn:
+        conn.execute("UPDATE jobs SET signed_off_by = ?, signed_off_at = ? WHERE id = ?",
+                     (username, time.time(), job_id))
+
+
+# --- hashing -----------------------------------------------------------------
+
+def sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def sha256_json(obj) -> str:
+    """Stable hash of a transcript version."""
+    data = json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+# --- audit log -----------------------------------------------------------------
+
+def log(action: str, job_id: Optional[str] = None, username: Optional[str] = None,
+        sha256: Optional[str] = None, details: Optional[dict] = None):
+    with db() as conn:
+        conn.execute("INSERT INTO audit_log (job_id, username, action, sha256, details, at)"
+                     " VALUES (?, ?, ?, ?, ?, ?)",
+                     (job_id, username, action, sha256,
+                      json.dumps(details, ensure_ascii=False) if details else None, time.time()))
+
+
+def audit_trail(job_id: str):
+    rows = db().execute("SELECT * FROM audit_log WHERE job_id = ? ORDER BY id", (job_id,)).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["details"] = json.loads(d["details"]) if d["details"] else None
+        out.append(d)
+    return out
+
+
+# --- users -----------------------------------------------------------------------
+
+def count_users() -> int:
+    return db().execute("SELECT COUNT(*) FROM users").fetchone()[0]
+
+
+def create_user(username: str, password: str, role: str = "member") -> str:
+    from werkzeug.security import generate_password_hash
+    uid = uuid.uuid4().hex
+    with db() as conn:
+        conn.execute("INSERT INTO users VALUES (?, ?, ?, ?, ?)",
+                     (uid, username.strip(), generate_password_hash(password), role, time.time()))
+    return uid
+
+
+def check_user(username: str, password: str) -> Optional[dict]:
+    from werkzeug.security import check_password_hash
+    row = db().execute("SELECT * FROM users WHERE username = ?", (username.strip(),)).fetchone()
+    if row and check_password_hash(row["password_hash"], password):
+        return {"id": row["id"], "username": row["username"], "role": row["role"]}
+    return None
+
+
+def list_users():
+    return [dict(r) for r in db().execute(
+        "SELECT id, username, role, created_at FROM users ORDER BY created_at").fetchall()]
+
+
+def set_password(username: str, password: str):
+    from werkzeug.security import generate_password_hash
+    with db() as conn:
+        conn.execute("UPDATE users SET password_hash = ? WHERE username = ?",
+                     (generate_password_hash(password), username))
 
 
 def list_jobs(project_id: Optional[str] = None, limit: int = 100):

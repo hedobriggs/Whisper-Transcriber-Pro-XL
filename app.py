@@ -17,7 +17,6 @@ If APP_PASSWORD is not set, a random one-time password is generated and
 printed at start-up. Set SECRET_KEY too so logins survive a restart.
 """
 
-import hmac
 import os
 import secrets
 import uuid
@@ -54,13 +53,34 @@ try:
 except ImportError:
     pass
 
+def current_user():
+    return session.get("user")
+
+
 def login_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
-        if not session.get("logged_in"):
+        if not current_user():
             return redirect(url_for("login"))
         return f(*args, **kwargs)
     return decorated
+
+
+def admin_required(f):
+    @wraps(f)
+    @login_required
+    def decorated(*args, **kwargs):
+        if current_user().get("role") != "admin":
+            abort(403)
+        return f(*args, **kwargs)
+    return decorated
+
+
+def ensure_admin():
+    """First run: create an 'admin' account with APP_PASSWORD."""
+    if store.count_users() == 0:
+        store.create_user("admin", APP_PASSWORD, role="admin")
+        store.log("user_created", username="system", details={"user": "admin", "role": "admin"})
 
 
 LOGIN_PAGE = """
@@ -219,8 +239,12 @@ LOGIN_PAGE = """
 
     <form method="POST">
       <div class="field">
+        <label>Username</label>
+        <input type="text" name="username" placeholder="Enter your username" autocomplete="username" autofocus required>
+      </div>
+      <div class="field">
         <label>Password</label>
-        <input type="password" name="password" placeholder="Enter access password" autofocus required>
+        <input type="password" name="password" placeholder="Enter your password" required>
       </div>
       <button type="submit" class="signin-btn">Sign In</button>
     </form>
@@ -505,7 +529,10 @@ HTML_PAGE = """
     <div class="badge">🎙️</div>
     Whisper Transcriber
   </div>
-  <a href="/logout" class="logout-link">Sign Out</a>
+  <span>
+    {% if session.user.role == 'admin' %}<a href="/admin/users" class="logout-link">Users</a>{% endif %}
+    <a href="/logout" class="logout-link">Sign Out ({{ session.user.username }})</a>
+  </span>
 </div>
 
 <div class="wrap">
@@ -757,20 +784,51 @@ def too_large(_e):
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
+    ensure_admin()
     error = None
     if request.method == "POST":
-        entered_password = request.form.get("password", "")
-        if hmac.compare_digest(entered_password.encode(), APP_PASSWORD.encode()):
-            session["logged_in"] = True
+        user = store.check_user(request.form.get("username", ""), request.form.get("password", ""))
+        if user:
+            session.clear()
+            session["user"] = {"username": user["username"], "role": user["role"]}
+            store.log("login", username=user["username"])
             return redirect(url_for("index"))
-        error = "Incorrect password. Try again."
+        error = "Incorrect username or password. Try again."
     return render_template_string(LOGIN_PAGE, error=error)
 
 
 @app.route("/logout")
 def logout():
-    session.pop("logged_in", None)
+    session.clear()
     return redirect(url_for("login"))
+
+
+@app.route("/admin/users", methods=["GET", "POST"])
+@admin_required
+def admin_users():
+    message = error = None
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        role = "admin" if request.form.get("role") == "admin" else "member"
+        if not username or len(username) > 60:
+            error = "Enter a username."
+        elif len(password) < 10:
+            error = "Passwords need at least 10 characters."
+        elif request.form.get("action") == "reset":
+            store.set_password(username, password)
+            store.log("password_reset", username=current_user()["username"], details={"user": username})
+            message = f"Password reset for {username}."
+        else:
+            try:
+                store.create_user(username, password, role)
+            except Exception:
+                error = "That username is taken."
+            else:
+                store.log("user_created", username=current_user()["username"],
+                          details={"user": username, "role": role})
+                message = f"Created {username}."
+    return render_template("users.html", users=store.list_users(), message=message, error=error)
 
 
 @app.route("/")
@@ -782,7 +840,7 @@ def index():
 def _api_login_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
-        if not session.get("logged_in"):
+        if not current_user():
             return jsonify({"error": "Please sign in."}), 401
         return f(*args, **kwargs)
     return decorated
@@ -821,9 +879,15 @@ def create_job():
     suffix = os.path.splitext(uploaded_file.filename)[1].lower()[:10] or ".bin"
     media_path = os.path.join(store.media_dir(), uuid.uuid4().hex + suffix)
     uploaded_file.save(media_path)
+    media_hash = store.sha256_file(media_path)
+    username = current_user()["username"]
 
     project_id = store.get_or_create_project(request.form.get("project", ""))
-    job_id = store.create_job(project_id, os.path.basename(uploaded_file.filename), media_path, options)
+    filename = os.path.basename(uploaded_file.filename)
+    job_id = store.create_job(project_id, filename, media_path, options,
+                              media_sha256=media_hash, created_by=username)
+    store.log("uploaded", job_id, username, media_hash,
+              {"filename": filename, "bytes": os.path.getsize(media_path), "options": options})
     jobs.submit(job_id)
     return jsonify({"id": job_id, "status": "queued"}), 202
 
@@ -846,6 +910,7 @@ def get_job(job_id):
     job.pop("edited")
     job["transcript"] = current
     job["has_edits"] = job["edited_at"] is not None
+    job["signed_off"] = job["signed_off_at"] is not None
     if current:
         job["flagged"] = sum(1 for seg in current["segments"] if seg["flags"])
     return jsonify(job)
@@ -862,12 +927,36 @@ def save_transcript(job_id):
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return jsonify({"error": "Expected JSON."}), 400
+    previous = job["edited"] or job["transcript"]
     try:
-        transcript, text = review.apply_edits(job["edited"] or job["transcript"], payload)
+        transcript, text = review.apply_edits(previous, payload)
     except review.EditError as e:
         return jsonify({"error": str(e)}), 400
     store.save_edit(job_id, transcript, text)
+    store.log("edited", job_id, current_user()["username"], store.sha256_json(transcript),
+              review.diff(previous, transcript))
     return jsonify({"ok": True, "text": text, "transcript": transcript})
+
+
+@app.route("/api/jobs/<job_id>/signoff", methods=["POST"])
+@_api_login_required
+def sign_off(job_id):
+    job = store.get_job(job_id)
+    if not job or job["status"] != "done":
+        return jsonify({"error": "Not found."}), 404
+    current = job["edited"] or job["transcript"]
+    username = current_user()["username"]
+    store.sign_off(job_id, username)
+    store.log("signed_off", job_id, username, store.sha256_json(current))
+    return jsonify({"ok": True, "signed_off_by": username})
+
+
+@app.route("/api/jobs/<job_id>/audit")
+@_api_login_required
+def audit(job_id):
+    if not store.get_job(job_id, full=False):
+        return jsonify({"error": "Not found."}), 404
+    return jsonify(store.audit_trail(job_id))
 
 
 @app.route("/api/jobs/<job_id>/export/<fmt>")
@@ -879,9 +968,15 @@ def export_job(job_id, fmt):
     if not job or job["status"] != "done":
         return jsonify({"error": "Not found."}), 404
     transcript = job["edited"] or job["transcript"]
+    version_hash = store.sha256_json(transcript)
     meta = {"filename": job["filename"], "project": job["project"],
-            "reviewed": job["edited"] is not None}
+            "reviewed": job["signed_off_at"] is not None,
+            "signed_off_by": job["signed_off_by"], "signed_off_at": job["signed_off_at"],
+            "media_sha256": job["media_sha256"], "transcript_sha256": version_hash,
+            "draft_sha256": store.sha256_json(job["transcript"]),
+            "edited": job["edited"] is not None, "audit": store.audit_trail(job_id)}
     data, mime, ext = exports.export(fmt, transcript, meta)
+    store.log("exported", job_id, current_user()["username"], version_hash, {"format": fmt})
     base = os.path.splitext(job["filename"])[0] or "transcript"
     safe = "".join(c if c.isalnum() or c in " -_." else "_" for c in base).strip() or "transcript"
     return Response(data, mimetype=mime, headers={
