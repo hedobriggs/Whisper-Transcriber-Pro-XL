@@ -10,7 +10,7 @@ import os
 import re
 import threading
 from dataclasses import dataclass, field, asdict
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 # name shown in the UI -> faster-whisper model id
 MODEL_PROFILES = {
@@ -66,6 +66,8 @@ class Transcript:
     duration: float
     model: str
     segments: List[Segment]
+    # raw speaker id -> display name, e.g. {"SPEAKER_00": "Moderator"}
+    speaker_names: Dict[str, str] = field(default_factory=dict)
 
     def to_dict(self):
         return asdict(self)

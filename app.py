@@ -28,6 +28,7 @@ import soundfile as sf
 from pydub import AudioSegment
 from flask import Flask, request, jsonify, render_template_string, session, redirect, url_for
 
+import diarize
 import engine
 
 app = Flask(__name__)
@@ -50,6 +51,14 @@ try:
     metrics = PrometheusMetrics(app)
 except ImportError:
     pass
+
+def to_wav(input_path: str) -> str:
+    """Decode any audio/video file to 16 kHz mono WAV."""
+    audio = AudioSegment.from_file(input_path).set_channels(1).set_frame_rate(16000)
+    wav_path = tempfile.NamedTemporaryFile(delete=False, suffix="_16k.wav").name
+    audio.export(wav_path, format="wav")
+    return wav_path
+
 
 def enhance_audio(input_path: str) -> str:
     audio = AudioSegment.from_file(input_path)
@@ -554,6 +563,18 @@ HTML_PAGE = """
       </label>
     </div>
 
+    <div class="controls">
+      <span class="field-label">Speakers</span>
+      <select id="speakerSelect">
+        <option value="off">Off — one block of text</option>
+        <option value="focus_group">Focus group — Moderator, R1, R2…</option>
+        <option value="interview">Interview — Interviewer, Participant</option>
+        <option value="generic">Generic — Speaker 1, Speaker 2…</option>
+      </select>
+      <span class="field-label">Number of speakers (optional)</span>
+      <input type="number" id="numSpeakers" min="1" max="20" placeholder="Detect automatically">
+    </div>
+
     <button class="transcribe-btn" id="transcribeBtn">
       <span class="spinner" id="spinner"></span>
       <span id="btnText">TRANSCRIBE</span>
@@ -628,6 +649,8 @@ HTML_PAGE = """
     formData.append('file', selectedFile);
     formData.append('model', modelSelect.value);
     formData.append('enhance', enhanceToggle.checked ? 'true' : 'false');
+    formData.append('speakers', document.getElementById('speakerSelect').value);
+    formData.append('num_speakers', document.getElementById('numSpeakers').value);
 
     try {
       const response = await fetch('/transcribe', { method: 'POST', body: formData });
@@ -716,6 +739,15 @@ def transcribe():
     if model_name not in ALLOWED_MODELS:
         return jsonify({"error": "Unknown model."}), 400
     enhance = request.form.get("enhance", "true") == "true"
+    speakers = request.form.get("speakers", "off")
+    if speakers != "off" and speakers not in diarize.ROLE_TEMPLATES:
+        return jsonify({"error": "Unknown speaker option."}), 400
+    if speakers != "off" and not diarize.available():
+        return jsonify({"error": "Speaker labels need pyannote: pip install -r requirements-diarization.txt"}), 400
+    try:
+        num_speakers = int(request.form.get("num_speakers") or 0) or None
+    except ValueError:
+        return jsonify({"error": "Number of speakers must be a whole number."}), 400
 
     if uploaded_file.filename == "":
         return jsonify({"error": "No file selected."}), 400
@@ -734,7 +766,16 @@ def transcribe():
             audio_path = enhanced_path
 
         transcript = engine.transcribe(audio_path, profile=model_name)
-        text = engine.format_with_paragraphs(transcript.segments)
+        if speakers != "off":
+            # diarize the original audio: noise reduction can blur voices together
+            wav_path = to_wav(tmp_path)
+            try:
+                diarize.diarize(wav_path, transcript, template=speakers, num_speakers=num_speakers)
+            finally:
+                os.remove(wav_path)
+            text = diarize.format_by_speaker(transcript)
+        else:
+            text = engine.format_with_paragraphs(transcript.segments)
         flagged = sum(1 for seg in transcript.segments if seg.flags)
 
         return jsonify({"text": text, "flagged": flagged, "transcript": transcript.to_dict()})
