@@ -77,11 +77,17 @@ def process(job_id: str):
             text = diarize.format_by_speaker(transcript)
         else:
             text = engine.format_with_paragraphs(transcript.segments)
-        store.update_job(job_id, status="done", progress=1.0, text=text,
-                         transcript=transcript.to_dict())
+        draft = transcript.to_dict()
+        store.update_job(job_id, status="done", progress=1.0, text=text, transcript=draft)
+        store.log("transcribed", job_id, "system", store.sha256_json(draft), {
+            "engine": "faster-whisper", "model": draft["model"], "language": draft["language"],
+            "speakers": speakers, "enhance": bool(opts.get("enhance", True)),
+            "segments": len(draft["segments"]),
+            "flagged": sum(1 for seg in draft["segments"] if seg["flags"])})
     except Exception as e:  # keep the worker alive
         traceback.print_exc()
         store.update_job(job_id, status="failed", error=str(e))
+        store.log("failed", job_id, "system", details={"error": str(e)})
     finally:
         for path in temp_files:
             if os.path.exists(path):

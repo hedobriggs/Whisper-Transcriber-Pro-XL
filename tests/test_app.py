@@ -21,7 +21,7 @@ def client(tmp_path, monkeypatch):
 
 
 def login(client):
-    return client.post("/login", data={"password": "test-pass"})
+    return client.post("/login", data={"username": "admin", "password": "test-pass"})
 
 
 def upload(client, **form):
@@ -33,7 +33,7 @@ def upload(client, **form):
 def test_login_required(client):
     assert client.get("/").status_code == 302
     assert client.get("/api/jobs").status_code == 401
-    assert "Incorrect" in client.post("/login", data={"password": "nope"}).text
+    assert "Incorrect" in client.post("/login", data={"username": "admin", "password": "nope"}).text
     assert login(client).status_code == 302
     assert client.get("/").status_code == 200
 
@@ -122,3 +122,73 @@ def test_export_endpoint(client, fake_model):
     assert b"00:00:00,000 --> 00:00:01,000" in r.data
     assert client.get(f"/api/jobs/{job_id}/export/docx").data[:2] == b"PK"
     assert client.get(f"/api/jobs/{job_id}/export/exe").status_code == 400
+
+
+def test_audit_trail_and_signoff(client, fake_model):
+    import store
+    fake_model([fake_segment(0, 1, "Helo")])
+    login(client)
+    job_id = upload(client).get_json()["id"]
+    media_hash = store.get_job(job_id)["media_sha256"]
+    assert media_hash == store.sha256_file(store.get_job(job_id)["media_path"])
+
+    r = client.post(f"/api/jobs/{job_id}/signoff")
+    assert r.status_code == 200
+    assert client.get(f"/api/jobs/{job_id}").get_json()["signed_off"]
+    # an edit after sign-off needs a new sign-off
+    client.put(f"/api/jobs/{job_id}/transcript", json={"segments": [{"id": 0, "text": "Hello"}]})
+    job = client.get(f"/api/jobs/{job_id}").get_json()
+    assert not job["signed_off"]
+    client.get(f"/api/jobs/{job_id}/export/txt")
+
+    trail = client.get(f"/api/jobs/{job_id}/audit").get_json()
+    assert [e["action"] for e in trail] == ["uploaded", "transcribed", "signed_off", "edited", "exported"]
+    assert trail[0]["sha256"] == media_hash and trail[0]["username"] == "admin"
+    assert trail[3]["details"]["text_changes"] == [
+        {"id": 0, "start": 0, "before": "Helo", "after": "Hello"}]
+    assert trail[3]["sha256"] == store.sha256_json(job["transcript"])
+    assert trail[1]["sha256"] == store.sha256_json(job["draft"])
+
+
+def test_audit_log_is_append_only(client):
+    import sqlite3
+    import store
+    store.log("test")
+    with pytest.raises(sqlite3.DatabaseError):
+        with store.db() as conn:
+            conn.execute("DELETE FROM audit_log")
+
+
+def test_watermark_until_signoff(client, fake_model):
+    fake_model([fake_segment(0, 1, "Hello")])
+    login(client)
+    job_id = upload(client).get_json()["id"]
+    assert client.get(f"/api/jobs/{job_id}/export/txt").data.startswith(b"AI DRAFT")
+    client.post(f"/api/jobs/{job_id}/signoff")
+    assert client.get(f"/api/jobs/{job_id}/export/txt").data.startswith(b"[00:00:00]")
+
+
+def test_disclosure_sheet(client, fake_model):
+    import io as _io
+    from docx import Document
+    fake_model([fake_segment(0, 1, "Hello")])
+    login(client)
+    job_id = upload(client).get_json()["id"]
+    client.put(f"/api/jobs/{job_id}/transcript", json={"segments": [{"id": 0, "text": "Hi"}]})
+    doc = Document(_io.BytesIO(client.get(f"/api/jobs/{job_id}/export/disclosure").data))
+    cells = {r.cells[0].text: r.cells[1].text for t in doc.tables for r in t.rows}
+    assert cells["Passages corrected by a person"] == "1"
+    assert cells["Reviewers"] == "admin"
+    assert "not sent to any cloud service" in cells["Where it ran"]
+
+
+def test_user_management(client):
+    login(client)
+    r = client.post("/admin/users", data={"username": "sam", "password": "long-enough-pw",
+                                          "role": "member", "action": "create"})
+    assert "Created sam" in r.text
+    assert "taken" in client.post("/admin/users", data={
+        "username": "SAM", "password": "long-enough-pw", "action": "create"}).text
+    client.get("/logout")
+    assert client.post("/login", data={"username": "sam", "password": "long-enough-pw"}).status_code == 302
+    assert client.get("/admin/users").status_code == 403

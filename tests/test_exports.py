@@ -40,7 +40,8 @@ def test_csv_round_trips():
 
 
 def test_txt_merges_turns():
-    out = exports.to_txt(T, META).decode()
+    assert exports.to_txt(T, META).decode().startswith("AI DRAFT")
+    out = exports.to_txt(T, {**META, "reviewed": True}).decode()
     assert out == ("[00:00:00] Moderator: Welcome, everyone.\n\n"
                    "[00:00:02] R1: It was salty. Too salty, \"really\".\n")
 
