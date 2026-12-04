@@ -1,10 +1,20 @@
 version: '3.8'
 
+# Set these in a .env file next to this one (never commit it):
+#   APP_PASSWORD=...            login password for the transcriber
+#   SECRET_KEY=...              long random string, keeps logins across restarts
+#   GRAFANA_ADMIN_PASSWORD=...  Grafana admin password
+
 services:
   whisper-app:
     build: .
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
+    environment:
+      - APP_PASSWORD=${APP_PASSWORD:?Set APP_PASSWORD in .env}
+      - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY in .env}
+    volumes:
+      - whisper-models:/home/app/.cache/whisper
     networks:
       - monitoring
 
@@ -13,16 +23,21 @@ services:
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     networks:
       - monitoring
 
   grafana:
     image: grafana/grafana:latest
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     networks:
       - monitoring
+
+volumes:
+  whisper-models:
 
 networks:
   monitoring:
