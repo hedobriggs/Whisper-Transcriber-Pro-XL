@@ -14,7 +14,7 @@ services:
       - APP_PASSWORD=${APP_PASSWORD:?Set APP_PASSWORD in .env}
       - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY in .env}
     volumes:
-      - whisper-models:/home/app/.cache/whisper
+      - whisper-models:/home/app/.cache/huggingface
     networks:
       - monitoring
 
