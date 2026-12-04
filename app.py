@@ -24,10 +24,11 @@ import uuid
 from functools import wraps
 
 from flask import (Flask, request, jsonify, render_template, render_template_string, session,
-                   redirect, url_for, send_file, abort)
+                   redirect, url_for, send_file, abort, Response)
 
 import diarize
 import engine
+import exports
 import jobs
 import review
 import store
@@ -457,6 +458,7 @@ HTML_PAGE = """
     font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
     color: #7a819c; margin: 26px 0 10px; display: none; font-weight: 600;
   }
+  .export-format { display: none; margin-top: 14px; }
   .review-link { text-align: center; text-decoration: none; margin-top: 10px; }
   .job-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
   .job-item { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px;
@@ -574,7 +576,15 @@ HTML_PAGE = """
     <div class="result-label" id="resultLabel">Transcription</div>
     <div class="result-box" id="resultBox"></div>
 
-    <button class="save-btn" id="saveBtn">💾 Save Transcript (.txt)</button>
+    <select id="exportFormat" class="export-format">
+      <option value="docx">Word document (.docx)</option>
+      <option value="txt">Plain text with timestamps (.txt)</option>
+      <option value="srt">Subtitles (.srt)</option>
+      <option value="vtt">Web subtitles (.vtt)</option>
+      <option value="csv">Spreadsheet (.csv)</option>
+      <option value="maxqda">MAXQDA transcript (.txt)</option>
+    </select>
+    <button class="save-btn" id="saveBtn">💾 Download transcript</button>
     <a class="save-btn review-link" id="reviewLink" href="#">✏️ Review and edit with audio</a>
 
     <div class="result-label" style="display:block; margin-top:28px;">Recent transcripts</div>
@@ -602,6 +612,7 @@ HTML_PAGE = """
   let selectedFile = null;
   let lastTranscript = '';
   let lastFileName = null;
+  let lastJobId = null;
 
   dropzone.addEventListener('click', () => fileInput.click());
   dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
@@ -632,6 +643,7 @@ HTML_PAGE = """
     resultBox.style.display = 'none';
     resultLabel.style.display = 'none';
     saveBtn.style.display = 'none';
+    document.getElementById('exportFormat').style.display = 'none';
     document.getElementById('reviewLink').style.display = 'none';
 
     transcribeBtn.disabled = true;
@@ -664,16 +676,9 @@ HTML_PAGE = """
   });
 
   saveBtn.addEventListener('click', () => {
-    const blob = new Blob([lastTranscript], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const baseName = lastFileName ? lastFileName.replace(/\\.[^/.]+$/, '') : 'transcript';
-    a.href = url;
-    a.download = baseName + '.txt';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    if (!lastJobId) return;
+    const fmt = document.getElementById('exportFormat').value;
+    window.location.href = '/api/jobs/' + lastJobId + '/export/' + fmt;
   });
 
   async function waitForJob(id) {
@@ -691,6 +696,8 @@ HTML_PAGE = """
   function showJob(job) {
     lastTranscript = job.text || '';
     lastFileName = job.filename;
+    lastJobId = job.id;
+    document.getElementById('exportFormat').style.display = 'block';
     resultBox.textContent = lastTranscript;
     errorText.style.display = 'none';
     if (job.flagged) {
@@ -861,6 +868,24 @@ def save_transcript(job_id):
         return jsonify({"error": str(e)}), 400
     store.save_edit(job_id, transcript, text)
     return jsonify({"ok": True, "text": text, "transcript": transcript})
+
+
+@app.route("/api/jobs/<job_id>/export/<fmt>")
+@_api_login_required
+def export_job(job_id, fmt):
+    if fmt not in exports.FORMATS:
+        return jsonify({"error": "Unknown format."}), 400
+    job = store.get_job(job_id)
+    if not job or job["status"] != "done":
+        return jsonify({"error": "Not found."}), 404
+    transcript = job["edited"] or job["transcript"]
+    meta = {"filename": job["filename"], "project": job["project"],
+            "reviewed": job["edited"] is not None}
+    data, mime, ext = exports.export(fmt, transcript, meta)
+    base = os.path.splitext(job["filename"])[0] or "transcript"
+    safe = "".join(c if c.isalnum() or c in " -_." else "_" for c in base).strip() or "transcript"
+    return Response(data, mimetype=mime, headers={
+        "Content-Disposition": f'attachment; filename="{safe}.{ext}"'})
 
 
 @app.route("/review/<job_id>")
