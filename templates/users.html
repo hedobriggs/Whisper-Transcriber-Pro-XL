@@ -4,38 +4,41 @@
 <meta charset="UTF-8">
 <title>Users — Whisper Transcriber</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #05060f;
-    color: #eee; padding: 32px; }
-  main { max-width: 640px; margin: 0 auto; }
-  h1 { font-size: 22px; margin-bottom: 18px; }
-  h2 { font-size: 15px; margin: 28px 0 10px; }
-  a { color: #a29bfe; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { text-align: left; padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.08); }
-  th { color: #7a819c; font-weight: 600; font-size: 12px; text-transform: uppercase; }
-  form { display: grid; gap: 10px; }
-  input, select, button { font: inherit; font-size: 14px; color: #eee; background: rgba(255,255,255,0.06);
-    border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 9px 12px; }
-  button { background: #6c5ce7; border-color: #6c5ce7; font-weight: 600; cursor: pointer; }
-  .msg { padding: 10px 12px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; }
-  .ok { background: rgba(85,239,196,0.12); color: #55efc4; }
-  .err { background: rgba(255,118,117,0.12); color: #ff7675; }
-  .note { color: #7a819c; font-size: 12.5px; margin-top: 6px; }
+  main { max-width: 640px; margin: 0 auto; padding: 36px 24px 72px; }
+  .back { display: inline-block; font-size: 13.5px; text-decoration: none; color: var(--ink-2); margin-bottom: 14px; }
+  .back:hover { color: var(--accent); }
+  h1 { font-size: 32px; margin-bottom: 20px; }
+  h2 { font-size: 19px; margin-bottom: 14px; font-variation-settings: "opsz" 24; }
+  .card { padding: 24px 26px; }
+  .card + .card { margin-top: 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  th, td { text-align: left; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+  tr:last-child td { border-bottom: none; }
+  th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+  td.role span { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+    background: var(--surface-2); color: var(--ink-2); text-transform: capitalize; }
+  form { display: grid; gap: 12px; }
+  form .btn { justify-self: start; padding: 10px 22px; }
+  .notice { margin-bottom: 16px; }
+  .note { color: var(--muted); font-size: 13px; margin-top: 16px; }
 </style>
 </head>
 <body>
 <main>
-  <p><a href="/">← Back</a></p>
+  <a class="back" href="/">&larr; Studio</a>
   <h1>Users</h1>
-  {% if message %}<div class="msg ok">{{ message }}</div>{% endif %}
-  {% if error %}<div class="msg err">{{ error }}</div>{% endif %}
+  {% if message %}<div class="notice notice-ok">{{ message }}</div>{% endif %}
+  {% if error %}<div class="notice notice-error">{{ error }}</div>{% endif %}
+  <section class="card">
   <table>
     <tr><th>Username</th><th>Role</th></tr>
-    {% for u in users %}<tr><td>{{ u.username }}</td><td>{{ u.role }}</td></tr>{% endfor %}
+    {% for u in users %}<tr><td>{{ u.username }}</td><td class="role"><span>{{ u.role }}</span></td></tr>{% endfor %}
   </table>
+  </section>
 
+  <section class="card">
   <h2>Add a user or reset a password</h2>
   <form method="POST">
     <input name="username" placeholder="Username" required>
@@ -48,8 +51,9 @@
       <option value="create">Create new user</option>
       <option value="reset">Reset password of existing user</option>
     </select>
-    <button type="submit">Save</button>
+    <button type="submit" class="btn btn-primary">Save</button>
   </form>
+  </section>
   <p class="note">Every sign-in, upload, edit, sign-off and export is recorded against the user's name.</p>
 </main>
 </body>

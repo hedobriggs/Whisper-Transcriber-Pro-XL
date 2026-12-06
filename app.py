@@ -90,166 +90,51 @@ LOGIN_PAGE = """
 <meta charset="UTF-8">
 <title>Whisper Transcriber — Sign In</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: #05060f;
-    overflow: hidden;
-    position: relative;
-  }
-  .bg-glow {
-    position: fixed;
-    width: 600px;
-    height: 600px;
-    border-radius: 50%;
-    filter: blur(120px);
-    opacity: 0.35;
-    z-index: 0;
-  }
-  .glow-1 { background: #6c5ce7; top: -200px; left: -150px; animation: float1 12s ease-in-out infinite; }
-  .glow-2 { background: #00cec9; bottom: -200px; right: -150px; animation: float2 14s ease-in-out infinite; }
-  @keyframes float1 { 0%,100% { transform: translate(0,0);} 50% { transform: translate(60px,40px);} }
-  @keyframes float2 { 0%,100% { transform: translate(0,0);} 50% { transform: translate(-50px,-30px);} }
-
-  .login-card {
-    position: relative;
-    z-index: 1;
-    width: 100%;
-    max-width: 380px;
-    padding: 40px 36px;
-    background: rgba(255,255,255,0.04);
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 20px;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
-    animation: rise 0.6s ease;
-  }
-  @keyframes rise { from { opacity: 0; transform: translateY(16px);} to { opacity: 1; transform: translateY(0);} }
-
-  .logo-badge {
-    width: 56px;
-    height: 56px;
-    border-radius: 16px;
-    background: linear-gradient(135deg, #6c5ce7, #00cec9);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 26px;
-    margin: 0 auto 22px;
-    box-shadow: 0 10px 30px rgba(108,92,231,0.4);
-  }
-  h1 {
-    text-align: center;
-    color: #fff;
-    font-size: 20px;
-    font-weight: 700;
-    margin-bottom: 6px;
-    letter-spacing: -0.02em;
-  }
-  p.tagline {
-    text-align: center;
-    color: #7a819c;
-    font-size: 13px;
-    margin-bottom: 30px;
-  }
-  .field {
-    margin-bottom: 16px;
-  }
-  .field label {
-    display: block;
-    color: #a9b0c9;
-    font-size: 12px;
-    font-weight: 600;
-    margin-bottom: 8px;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-  }
-  .field input {
-    width: 100%;
-    padding: 13px 14px;
-    background: rgba(255,255,255,0.05);
-    border: 1px solid rgba(255,255,255,0.1);
-    border-radius: 10px;
-    color: #fff;
-    font-size: 14px;
-    outline: none;
-    transition: all 0.2s;
-  }
-  .field input:focus {
-    border-color: #6c5ce7;
-    background: rgba(108,92,231,0.08);
-    box-shadow: 0 0 0 3px rgba(108,92,231,0.15);
-  }
-  .field input::placeholder { color: #4d5470; }
-
-  .signin-btn {
-    width: 100%;
-    padding: 14px;
-    margin-top: 8px;
-    background: linear-gradient(135deg, #6c5ce7, #00b8d4);
-    border: none;
-    border-radius: 10px;
-    color: #fff;
-    font-size: 14px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    cursor: pointer;
-    transition: all 0.2s;
-    box-shadow: 0 8px 24px rgba(108,92,231,0.35);
-  }
-  .signin-btn:hover { transform: translateY(-1px); box-shadow: 0 12px 28px rgba(108,92,231,0.45); }
-  .signin-btn:active { transform: translateY(0); }
-
-  .error-msg {
-    background: rgba(255,107,107,0.1);
-    border: 1px solid rgba(255,107,107,0.3);
-    color: #ff8080;
-    font-size: 13px;
-    padding: 10px 14px;
-    border-radius: 8px;
-    margin-bottom: 16px;
-    text-align: center;
-  }
-  .footer-note {
-    text-align: center;
-    color: #4d5470;
-    font-size: 11px;
-    margin-top: 24px;
-  }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 20px; }
+  .brand { margin-bottom: 28px; }
+  .login-card { width: 100%; max-width: 400px; padding: 36px 36px 30px; }
+  h1 { font-size: 28px; margin-bottom: 6px; }
+  .tagline { color: var(--ink-2); font-size: 14.5px; margin-bottom: 26px; }
+  .field { margin-bottom: 16px; }
+  .notice { margin-bottom: 16px; }
+  .signin-btn { width: 100%; padding: 12px; margin-top: 6px; font-size: 15px; }
+  .footer-note { display: flex; align-items: center; gap: 8px; justify-content: center; color: var(--muted);
+    font-size: 12.5px; margin-top: 22px; }
+  .footer-note svg { width: 14px; height: 14px; flex-shrink: 0; }
 </style>
 </head>
 <body>
-  <div class="bg-glow glow-1"></div>
-  <div class="bg-glow glow-2"></div>
+  <div class="brand">
+    <span class="brand-mark"><svg viewBox="0 0 20 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 7.5v3M6 5v8M10 2v14M14 5.5v7M18 8v2"/></svg></span>
+    Whisper Transcriber
+  </div>
 
-  <div class="login-card">
-    <div class="logo-badge">🎙️</div>
-    <h1>Whisper Transcriber</h1>
-    <p class="tagline">Sign in to access the transcription studio</p>
+  <div class="login-card card">
+    <h1>Welcome back</h1>
+    <p class="tagline">Sign in to your transcription studio.</p>
 
     {% if error %}
-    <div class="error-msg">{{ error }}</div>
+    <div class="notice notice-error">{{ error }}</div>
     {% endif %}
 
     <form method="POST">
       <div class="field">
-        <label>Username</label>
-        <input type="text" name="username" placeholder="Enter your username" autocomplete="username" autofocus required>
+        <label class="field-label" for="username">Username</label>
+        <input type="text" id="username" name="username" autocomplete="username" autofocus required>
       </div>
       <div class="field">
-        <label>Password</label>
-        <input type="password" name="password" placeholder="Enter your password" required>
+        <label class="field-label" for="password">Password</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" required>
       </div>
-      <button type="submit" class="signin-btn">Sign In</button>
+      <button type="submit" class="btn btn-primary signin-btn">Sign in</button>
     </form>
+  </div>
 
-    <div class="footer-note">Processed entirely on-device · Nothing leaves this server</div>
+  <div class="footer-note">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
+    Audio is processed on this machine and never leaves it.
   </div>
 </body>
 </html>
@@ -263,361 +148,229 @@ HTML_PAGE = """
 <meta charset="UTF-8">
 <title>Whisper Transcriber</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    min-height: 100vh;
-    background: #05060f;
-    color: #eee;
-    position: relative;
-    overflow-x: hidden;
-  }
-  .bg-glow {
-    position: fixed;
-    width: 700px;
-    height: 700px;
-    border-radius: 50%;
-    filter: blur(140px);
-    opacity: 0.28;
-    z-index: 0;
-    pointer-events: none;
-  }
-  .glow-1 { background: #6c5ce7; top: -250px; left: -200px; animation: float1 16s ease-in-out infinite; }
-  .glow-2 { background: #00cec9; bottom: -250px; right: -200px; animation: float2 18s ease-in-out infinite; }
-  @keyframes float1 { 0%,100% { transform: translate(0,0);} 50% { transform: translate(80px,50px);} }
-  @keyframes float2 { 0%,100% { transform: translate(0,0);} 50% { transform: translate(-60px,-40px);} }
+  .topbar { border-bottom: 1px solid var(--line); background: rgba(255, 252, 247, 0.7); }
+  .topbar-inner { max-width: 760px; margin: 0 auto; padding: 14px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .nav { display: flex; align-items: center; gap: 4px; }
+  .nav .btn { padding: 7px 12px; font-size: 13.5px; font-weight: 500; }
+  .nav .who { color: var(--muted); font-size: 13px; margin-right: 6px; }
 
-  .topbar {
-    position: relative;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 20px 32px;
-    max-width: 720px;
-    margin: 0 auto;
-  }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
-  .brand .badge {
-    width: 30px; height: 30px; border-radius: 9px;
-    background: linear-gradient(135deg, #6c5ce7, #00cec9);
-    display: flex; align-items: center; justify-content: center; font-size: 15px;
-  }
-  .logout-link {
-    color: #7a819c;
-    font-size: 12px;
-    text-decoration: none;
-    padding: 7px 14px;
-    border: 1px solid rgba(255,255,255,0.1);
-    border-radius: 8px;
-    transition: all 0.2s;
-  }
-  .logout-link:hover { background: rgba(255,255,255,0.06); color: #fff; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 40px 24px 72px; }
+  .intro h1 { font-size: 34px; line-height: 1.15; margin-bottom: 8px; }
+  .intro p { color: var(--ink-2); font-size: 15.5px; max-width: 520px; margin-bottom: 28px; }
 
-  .wrap {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    justify-content: center;
-    padding: 20px 24px 60px;
-  }
-
-  .card {
-    width: 100%;
-    max-width: 620px;
-    background: rgba(255,255,255,0.04);
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 22px;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    padding: 36px;
-    box-shadow: 0 25px 70px rgba(0,0,0,0.5);
-    animation: rise 0.5s ease;
-  }
-  @keyframes rise { from { opacity: 0; transform: translateY(14px);} to { opacity: 1; transform: translateY(0);} }
-
-  h1 {
-    font-size: 24px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    margin-bottom: 6px;
-    background: linear-gradient(135deg, #fff, #b8bce0);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-  }
-  p.subtitle { color: #7a819c; font-size: 14px; margin-bottom: 28px; }
+  .card { padding: 28px; }
+  .card + .card { margin-top: 20px; }
+  .section-title { font-family: var(--font-display); font-weight: 560; font-size: 19px;
+    font-variation-settings: "opsz" 24; margin-bottom: 14px; }
 
   .dropzone {
-    border: 2px dashed rgba(108,92,231,0.35);
-    border-radius: 16px;
-    padding: 44px 20px;
+    border: 1.5px dashed var(--line-strong);
+    border-radius: 14px;
+    padding: 36px 20px;
     text-align: center;
     cursor: pointer;
-    transition: all 0.25s ease;
-    background: rgba(108,92,231,0.04);
+    background: var(--bg);
+    transition: border-color 0.15s, background 0.15s;
   }
-  .dropzone:hover { border-color: rgba(108,92,231,0.6); background: rgba(108,92,231,0.07); }
-  .dropzone.dragover {
-    border-color: #6c5ce7;
-    background: rgba(108,92,231,0.12);
-    transform: scale(1.01);
-  }
-  .dropzone .icon {
-    font-size: 38px;
-    margin-bottom: 10px;
-    filter: drop-shadow(0 4px 12px rgba(108,92,231,0.4));
-  }
-  .dropzone .main-text { font-weight: 600; font-size: 15px; color: #fff; }
-  .dropzone .sub-text { color: #7a819c; font-size: 12.5px; margin-top: 5px; }
+  .dropzone:hover { border-color: var(--accent); background: #fbf3ec; }
+  .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
+  .dropzone .icon { width: 44px; height: 44px; border-radius: 50%; margin: 0 auto 12px;
+    background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; }
+  .dropzone .icon svg { width: 22px; height: 22px; }
+  .dropzone .main-text { font-weight: 600; font-size: 15px; }
+  .dropzone .main-text u { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  .dropzone .sub-text { color: var(--muted); font-size: 13px; margin-top: 4px; }
   #fileInput { display: none; }
 
   .file-picked {
-    margin-top: 14px;
-    background: rgba(255,255,255,0.05);
-    border: 1px solid rgba(255,255,255,0.1);
-    border-radius: 10px;
-    padding: 12px 16px;
-    font-size: 13px;
+    margin-top: 12px;
+    background: var(--surface-2);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    font-size: 14px;
     display: none;
     align-items: center;
     justify-content: space-between;
   }
-  .file-picked .fname { display: flex; align-items: center; gap: 8px; color: #d8dbee; }
+  .file-picked .fname { font-weight: 500; overflow-wrap: anywhere; }
+  .file-picked #clearFile { cursor: pointer; color: var(--muted); padding: 0 4px; font-size: 18px; line-height: 1; }
+  .file-picked #clearFile:hover { color: var(--danger); }
 
-  .controls { margin-top: 22px; }
-  .field-label {
-    font-size: 11px;
-    color: #7a819c;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    font-weight: 600;
-    margin-bottom: 8px;
-    display: block;
-  }
-  select, .controls input {
-    width: 100%;
-    background: rgba(255,255,255,0.05);
-    color: #eee;
-    border: 1px solid rgba(255,255,255,0.1);
-    border-radius: 10px;
-    padding: 12px 14px;
-    font-size: 14px;
-    outline: none;
-    cursor: pointer;
-  }
-  select:focus, .controls input:focus { border-color: #6c5ce7; }
-  .controls input { cursor: text; }
-  .controls + .controls { margin-top: 16px; }
-  .controls select + .field-label { margin-top: 12px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 20px; }
+  @media (max-width: 620px) { .grid-2 { grid-template-columns: 1fr; } }
 
   .toggle-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-top: 16px;
-    background: rgba(255,255,255,0.05);
-    border: 1px solid rgba(255,255,255,0.1);
-    border-radius: 12px;
-    padding: 14px 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    margin-top: 20px; padding: 14px 16px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
   }
-  .toggle-row .label-text { display: flex; flex-direction: column; }
-  .toggle-row .label-text span.title { font-size: 13px; font-weight: 600; color: #fff; }
-  .toggle-row .label-text small { color: #7a819c; margin-top: 3px; font-size: 11.5px; }
-  .switch { position: relative; width: 44px; height: 25px; flex-shrink: 0; margin-left: 14px; }
-  .switch input { opacity: 0; width: 0; height: 0; }
-  .slider {
-    position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
-    background-color: rgba(255,255,255,0.15);
-    transition: 0.25s; border-radius: 25px;
-  }
-  .slider:before {
-    position: absolute; content: ""; height: 19px; width: 19px; left: 3px; bottom: 3px;
-    background-color: white; transition: 0.25s; border-radius: 50%;
-  }
-  input:checked + .slider { background: linear-gradient(135deg, #6c5ce7, #00cec9); }
-  input:checked + .slider:before { transform: translateX(19px); }
+  .toggle-row .title { display: block; font-size: 14px; font-weight: 600; }
+  .toggle-row small { display: block; color: var(--muted); font-size: 13px; margin-top: 1px; }
+  .switch { position: relative; width: 42px; height: 24px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .slider { position: absolute; inset: 0; cursor: pointer; background: var(--line-strong);
+    border-radius: 24px; transition: background 0.2s; }
+  .slider:before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px;
+    background: #fff; border-radius: 50%; box-shadow: 0 1px 2px rgba(0,0,0,0.15); transition: transform 0.2s; }
+  .switch input:checked + .slider { background: var(--green); }
+  .switch input:checked + .slider:before { transform: translateX(18px); }
+  .switch input:focus-visible + .slider { box-shadow: 0 0 0 3px rgba(180, 83, 42, 0.2); }
 
-  button.transcribe-btn {
-    width: 100%;
-    margin-top: 24px;
-    background: linear-gradient(135deg, #6c5ce7, #00b8d4);
-    color: white;
-    border: none;
-    padding: 16px;
-    border-radius: 12px;
-    font-size: 15px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    transition: all 0.2s;
-    box-shadow: 0 10px 30px rgba(108,92,231,0.35);
-  }
-  button.transcribe-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 14px 36px rgba(108,92,231,0.45); }
-  button.transcribe-btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
-
-  .spinner {
-    width: 16px; height: 16px;
-    border: 2px solid rgba(255,255,255,0.4);
-    border-top-color: #fff;
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-    display: none;
-  }
+  .transcribe-btn { width: 100%; margin-top: 24px; padding: 13px; font-size: 15.5px; }
+  .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.45); border-top-color: #fff;
+    border-radius: 50%; animation: spin 0.8s linear infinite; display: none; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  .status-text { text-align: center; font-size: 12.5px; color: #7a819c; margin-top: 12px; display: none; }
-  .error-text {
-    text-align: center; font-size: 13px; color: #ff8080; margin-top: 12px; display: none;
-    background: rgba(255,107,107,0.08); border: 1px solid rgba(255,107,107,0.25);
-    border-radius: 10px; padding: 10px;
-  }
+  .status-text { text-align: center; font-size: 13.5px; color: var(--ink-2); margin-top: 12px; display: none; }
+  .error-text { margin-top: 14px; display: none; background: var(--danger-soft); color: var(--danger);
+    border-radius: var(--radius); padding: 10px 14px; font-size: 13.5px; }
 
-  .result-label {
-    font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
-    color: #7a819c; margin: 26px 0 10px; display: none; font-weight: 600;
-  }
-  .export-format { display: none; margin-top: 14px; }
-  .review-link { text-align: center; text-decoration: none; margin-top: 10px; }
-  .job-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-  .job-item { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px;
-    border-radius: 8px; background: rgba(255,255,255,0.04); cursor: pointer; font-size: 13px; color: #cfd3e6; }
-  .job-item:hover { background: rgba(255,255,255,0.08); }
-  .job-item .meta { color: #7a819c; white-space: nowrap; }
+  .result-label { display: none; font-family: var(--font-display); font-weight: 560; font-size: 19px;
+    font-variation-settings: "opsz" 24; margin: 28px 0 12px; }
   .result-box {
-    background: rgba(255,255,255,0.04);
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 14px;
-    padding: 18px;
+    display: none;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px 20px;
     min-height: 90px;
-    font-size: 14px;
-    line-height: 1.7;
+    font-size: 15px;
+    line-height: 1.75;
     white-space: pre-wrap;
-    display: none;
-    color: #d8dbee;
+    color: var(--ink);
+    max-height: 520px;
+    overflow: auto;
   }
+  .result-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .export-format { display: none; margin-top: 14px; flex: 1 1 220px; width: auto; }
+  .save-btn { display: none; margin-top: 14px; text-align: center; flex: 0 0 auto; }
+  .review-link { flex: 1 1 100%; padding: 12px; }
 
-  .save-btn {
-    margin-top: 14px;
-    width: 100%;
-    background: rgba(255,255,255,0.06);
-    color: #eee;
-    border: 1px solid rgba(255,255,255,0.12);
-    padding: 13px;
-    border-radius: 10px;
-    font-size: 13.5px;
-    font-weight: 600;
-    cursor: pointer;
-    display: none;
-    transition: all 0.2s;
-  }
-  .save-btn:hover { background: rgba(255,255,255,0.1); }
+  .job-list { display: flex; flex-direction: column; }
+  .job-list:empty::before { content: "Nothing yet. Your transcripts will appear here."; color: var(--muted); font-size: 14px; }
+  .job-item { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 11px 4px; border-top: 1px solid var(--line); cursor: pointer; font-size: 14px; }
+  .job-item:first-child { border-top: none; }
+  .job-item:hover { color: var(--accent); }
+  .job-item .meta { white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--ink-2);
+    background: var(--surface-2); border-radius: 999px; padding: 3px 10px; text-transform: capitalize; }
 </style>
 </head>
 <body>
 
-<div class="bg-glow glow-1"></div>
-<div class="bg-glow glow-2"></div>
-
-<div class="topbar">
-  <div class="brand">
-    <div class="badge">🎙️</div>
-    Whisper Transcriber
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark"><svg viewBox="0 0 20 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 7.5v3M6 5v8M10 2v14M14 5.5v7M18 8v2"/></svg></span>
+      Whisper Transcriber
+    </a>
+    <nav class="nav">
+      <span class="who">{{ session.user.username }}</span>
+      {% if session.user.role == 'admin' %}<a href="/admin/users" class="btn btn-quiet">Users</a>{% endif %}
+      <a href="/logout" class="btn btn-quiet">Sign out</a>
+    </nav>
   </div>
-  <span>
-    {% if session.user.role == 'admin' %}<a href="/admin/users" class="logout-link">Users</a>{% endif %}
-    <a href="/logout" class="logout-link">Sign Out ({{ session.user.username }})</a>
-  </span>
-</div>
+</header>
 
-<div class="wrap">
-  <div class="card">
-    <h1>Transcription Studio</h1>
-    <p class="subtitle">Drop a file. We'll clean it up and transcribe it — entirely on this machine.</p>
+<main class="wrap">
+  <div class="intro">
+    <h1>Transcription studio</h1>
+    <p>Add a recording and get a transcript you can check, edit and export. Everything runs on this machine.</p>
+  </div>
 
+  <section class="card">
     <div class="dropzone" id="dropzone">
-      <div class="icon">📁</div>
-      <div class="main-text">Drag & drop a file here</div>
-      <div class="sub-text">or click to browse — MP3, WAV, MP4, M4A supported</div>
+      <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></div>
+      <div class="main-text">Drop a recording here or <u>browse</u></div>
+      <div class="sub-text">MP3, WAV, M4A or MP4</div>
       <input type="file" id="fileInput" accept="audio/*,video/*">
     </div>
 
     <div class="file-picked" id="filePicked">
-      <span class="fname"><span id="fileName"></span></span>
-      <span id="clearFile" style="cursor:pointer; color:#ff8080;">✕</span>
+      <span class="fname" id="fileName"></span>
+      <span id="clearFile" title="Remove file">&times;</span>
     </div>
 
-    <div class="controls">
-      <span class="field-label">Project</span>
-      <input type="text" id="projectInput" placeholder="e.g. Seasoning taste test, Leeds" list="projectList">
-      <datalist id="projectList"></datalist>
+    <div class="grid-2">
+      <div class="controls">
+        <label class="field-label" for="projectInput">Project</label>
+        <input type="text" id="projectInput" placeholder="e.g. Seasoning taste test, Leeds" list="projectList">
+        <datalist id="projectList"></datalist>
+      </div>
+      <div class="controls">
+        <label class="field-label" for="modelSelect">Accuracy</label>
+        <select id="modelSelect">
+          <option value="base">Base — fast, good accuracy</option>
+          <option value="small">Small — slower, better accuracy</option>
+          <option value="large-v3-turbo">Large v3 Turbo — fast, high accuracy</option>
+          <option value="large-v3">Large v3 — slowest, best accuracy and accents</option>
+          <option value="tiny">Tiny — fastest, lowest accuracy</option>
+        </select>
+      </div>
     </div>
 
-    <div class="controls">
-      <span class="field-label">Model Size</span>
-      <select id="modelSelect">
-        <option value="base">Base — fast, good accuracy</option>
-        <option value="small">Small — slower, better accuracy</option>
-        <option value="large-v3-turbo">Large v3 Turbo — fast, high accuracy</option>
-        <option value="large-v3">Large v3 — slowest, best accuracy and accents</option>
-        <option value="tiny">Tiny — fastest, lowest accuracy</option>
-      </select>
+    <div class="grid-2">
+      <div class="controls">
+        <label class="field-label" for="speakerSelect">Speakers</label>
+        <select id="speakerSelect">
+          <option value="off">Off — one block of text</option>
+          <option value="focus_group">Focus group — Moderator, R1, R2…</option>
+          <option value="interview">Interview — Interviewer, Participant</option>
+          <option value="generic">Generic — Speaker 1, Speaker 2…</option>
+        </select>
+      </div>
+      <div class="controls">
+        <label class="field-label" for="numSpeakers">Number of speakers (optional)</label>
+        <input type="number" id="numSpeakers" min="1" max="20" placeholder="Detect automatically">
+      </div>
     </div>
 
     <div class="toggle-row">
       <div class="label-text">
-        <span class="title">🔊 Enhance Audio</span>
-        <small>Removes background noise & normalizes volume</small>
+        <span class="title">Clean up audio first</span>
+        <small>Reduces background noise and evens out volume</small>
       </div>
       <label class="switch">
-        <input type="checkbox" id="enhanceToggle" checked>
+        <input type="checkbox" id="enhanceToggle" checked aria-label="Clean up audio first">
         <span class="slider"></span>
       </label>
     </div>
 
-    <div class="controls">
-      <span class="field-label">Speakers</span>
-      <select id="speakerSelect">
-        <option value="off">Off — one block of text</option>
-        <option value="focus_group">Focus group — Moderator, R1, R2…</option>
-        <option value="interview">Interview — Interviewer, Participant</option>
-        <option value="generic">Generic — Speaker 1, Speaker 2…</option>
-      </select>
-      <span class="field-label">Number of speakers (optional)</span>
-      <input type="number" id="numSpeakers" min="1" max="20" placeholder="Detect automatically">
-    </div>
-
-    <button class="transcribe-btn" id="transcribeBtn">
+    <button class="btn btn-primary transcribe-btn" id="transcribeBtn">
       <span class="spinner" id="spinner"></span>
-      <span id="btnText">TRANSCRIBE</span>
+      <span id="btnText">Transcribe</span>
     </button>
 
     <div class="status-text" id="statusText">Processing... this may take a moment depending on file length.</div>
     <div class="error-text" id="errorText"></div>
 
-    <div class="result-label" id="resultLabel">Transcription</div>
+    <div class="result-label" id="resultLabel">Transcript</div>
     <div class="result-box" id="resultBox"></div>
 
-    <select id="exportFormat" class="export-format">
-      <option value="docx">Word document (.docx)</option>
-      <option value="txt">Plain text with timestamps (.txt)</option>
-      <option value="srt">Subtitles (.srt)</option>
-      <option value="vtt">Web subtitles (.vtt)</option>
-      <option value="csv">Spreadsheet (.csv)</option>
-      <option value="maxqda">MAXQDA transcript (.txt)</option>
-    </select>
-    <button class="save-btn" id="saveBtn">💾 Download transcript</button>
-    <a class="save-btn review-link" id="reviewLink" href="#">✏️ Review and edit with audio</a>
+    <div class="result-actions">
+      <select id="exportFormat" class="export-format" aria-label="Export format">
+        <option value="docx">Word document (.docx)</option>
+        <option value="txt">Plain text with timestamps (.txt)</option>
+        <option value="srt">Subtitles (.srt)</option>
+        <option value="vtt">Web subtitles (.vtt)</option>
+        <option value="csv">Spreadsheet (.csv)</option>
+        <option value="maxqda">MAXQDA transcript (.txt)</option>
+      </select>
+      <button class="btn save-btn" id="saveBtn">Download</button>
+      <a class="btn btn-primary save-btn review-link" id="reviewLink" href="#">Review and edit with audio</a>
+    </div>
+  </section>
 
-    <div class="result-label" style="display:block; margin-top:28px;">Recent transcripts</div>
+  <section class="card">
+    <h2 class="section-title">Recent transcripts</h2>
     <div id="jobList" class="job-list"></div>
-  </div>
-</div>
+  </section>
+</main>
 
 <script>
   const dropzone = document.getElementById('dropzone');
@@ -675,7 +428,7 @@ HTML_PAGE = """
 
     transcribeBtn.disabled = true;
     spinner.style.display = 'inline-block';
-    btnText.textContent = 'PROCESSING...';
+    btnText.textContent = 'Transcribing…';
     statusText.style.display = 'block';
 
     const formData = new FormData();
@@ -697,7 +450,7 @@ HTML_PAGE = """
     } finally {
       transcribeBtn.disabled = false;
       spinner.style.display = 'none';
-      btnText.textContent = 'TRANSCRIBE';
+      btnText.textContent = 'Transcribe';
       statusText.style.display = 'none';
     }
   });
