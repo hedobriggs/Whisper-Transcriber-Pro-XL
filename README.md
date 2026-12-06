@@ -1,19 +1,69 @@
-# Whisper Transcriber Pro XL
+# Whisper Transcriber Pro XL — Research Edition
 
-Private, offline transcription for research recordings. Upload an MP3, MP4 or other audio/video file, get a timestamped transcript with speaker labels, check it against the audio, and export it for your client or QDA software. Recordings never leave the machine.
+[![CI](https://github.com/hedobriggs/whisper-transcriber-pro-xl/actions/workflows/ci.yml/badge.svg)](https://github.com/hedobriggs/whisper-transcriber-pro-xl/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Python 3.11 | 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.13-blue)
+
+Private, offline transcription for research recordings: interviews, focus groups and consumer panels.
+Upload an audio or video file, get a timestamped transcript with speaker labels, check it against the
+audio in a review editor, and export it for a client report or qualitative analysis software.
+**Recordings never leave the machine it runs on.**
+
+Built for UK research teams (universities, market research agencies, charities) who can't send
+participant audio to a cloud service and still need an audit trail of what the AI wrote and what a
+human corrected.
+
+| Upload | Review editor |
+| --- | --- |
+| ![Upload screen](docs/screenshots/upload.png) | ![Review editor with speaker labels and flagged passages](docs/screenshots/review-editor.png) |
+
+<sub>Screenshots show the real UI with a short sample transcript.</sub>
 
 ## Features
 
-- Whisper speech recognition via faster-whisper: tiny to large-v3, with silence filtering and flags for likely invented text
-- Speaker labels with pyannote, including focus-group (Moderator, R1, R2…) and interview role templates
-- Background jobs, saved by project
-- Review editor: click a timestamp to play, edit text in place, rename or merge speakers, sign off
-- Exports: Word, plain text, SRT, VTT, CSV, MAXQDA, plus a one-page AI disclosure sheet
-- Named user accounts, SHA-256 hashes and an append-only audit log of every upload, edit, sign-off and export
+- **Speech recognition** with Whisper via [faster-whisper](https://github.com/SYSTRAN/faster-whisper): `tiny`, `base`, `small`, `large-v3-turbo` and `large-v3`, with word-level timestamps and confidence.
+- **Hallucination flags:** passages with low-confidence words, likely silence, or stock Whisper artefacts ("thanks for watching") are marked for a human to check.
+- **Speaker labels** with [pyannote](https://github.com/pyannote/pyannote-audio) (optional install), with focus-group (`Moderator`, `R1`, `R2`…) and interview role templates.
+- **Background jobs** in a worker thread, saved by project in SQLite, so long recordings don't time out the browser. Interrupted jobs resume on restart.
+- **Audio-synced review editor:** click a timestamp to play from there, edit text in place, rename or merge speakers, then sign off.
+- **Exports:** Word (.docx, optional house template), plain text, SRT, VTT, CSV, MAXQDA, and a one-page AI disclosure sheet.
+- **Accountability:** named user accounts (admin / member), SHA-256 hashes of the recording and of each transcript version, and an append-only audit log of every upload, edit, sign-off and export.
+- **Monitoring:** Prometheus metrics at `/metrics`, with Prometheus and Grafana in the Docker Compose stack.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    B[Browser] -->|upload, review, export| F[Flask app<br/>app.py]
+    F --> S[(SQLite + files<br/>store.py, DATA_DIR)]
+    F -->|queue job| W[Worker thread<br/>jobs.py]
+    W --> A[Audio clean-up<br/>audio.py: ffmpeg, noisereduce]
+    A --> E[Speech to text<br/>engine.py: faster-whisper]
+    E --> D[Speaker labels<br/>diarize.py: pyannote, optional]
+    D --> S
+    F --> X[Exports<br/>exports.py]
+    F --> R[Edits + diff<br/>review.py]
+    F -->|/metrics| P[Prometheus] --> G[Grafana]
+```
+
+| File | Role |
+| --- | --- |
+| `app.py` | Flask routes, login, upload, review, export, user admin |
+| `jobs.py` | Background queue: enhance → transcribe → diarize → save |
+| `engine.py` | faster-whisper wrapper, segments, word timings, flags |
+| `diarize.py` | pyannote pipeline and role-label templates |
+| `review.py` | Applies reviewer edits and records what changed |
+| `exports.py` | DOCX, TXT, SRT, VTT, CSV, MAXQDA, AI disclosure sheet |
+| `store.py` | SQLite: users, projects, jobs, audit log, hashes |
 
 ## Run it
 
+You need Python 3.11+ and [ffmpeg](https://ffmpeg.org/).
+
 ```bash
+git clone https://github.com/hedobriggs/whisper-transcriber-pro-xl.git
+cd whisper-transcriber-pro-xl
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt                 # add requirements-diarization.txt for speaker labels
 export APP_PASSWORD='choose-a-long-password'    # first-run password for the "admin" account
 export SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
@@ -21,8 +71,20 @@ python3 app.py
 ```
 
 Open http://127.0.0.1:5000 and sign in as `admin`. Add more users under **Users**.
+The first transcription downloads the chosen Whisper model, so it needs internet once.
 
-With Docker, put `APP_PASSWORD`, `SECRET_KEY` and `GRAFANA_ADMIN_PASSWORD` in a `.env` file and run `docker compose up --build`.
+On a laptop, start with the `base` or `small` model; `large-v3` is most accurate but slow without a GPU.
+There's a step-by-step guide for a Mac in [docs/run-on-mac.md](docs/run-on-mac.md).
+
+### With Docker (app + Prometheus + Grafana)
+
+Put `APP_PASSWORD`, `SECRET_KEY` and `GRAFANA_ADMIN_PASSWORD` in a `.env` file, then:
+
+```bash
+docker compose up --build
+```
+
+App on http://127.0.0.1:5000, Prometheus on :9090, Grafana on :3000 (add Prometheus at `http://prometheus:9090` as a data source).
 
 ## Settings
 
@@ -38,13 +100,27 @@ With Docker, put `APP_PASSWORD`, `SECRET_KEY` and `GRAFANA_ADMIN_PASSWORD` in a 
 | `HF_TOKEN` | none | Needed once to download the pyannote model |
 | `DOCX_TEMPLATE` | none | A .docx with your house style for Word exports |
 
-## Compliance
-
-See [docs/compliance/DPIA-template.md](docs/compliance/DPIA-template.md) for a DPIA starting point. The AI disclosure sheet is under **Export** in the review editor.
-
 ## Tests
 
 ```bash
 pip install -r requirements-dev.txt
 pytest tests
 ```
+
+The tests replace the Whisper model with a fake one, so they run in seconds with no model download.
+GitHub Actions runs them on Python 3.11 and 3.13 and builds the Docker image on every push and pull request.
+
+## Compliance
+
+[docs/compliance/DPIA-template.md](docs/compliance/DPIA-template.md) is a starting point for a Data Protection Impact Assessment.
+The AI disclosure sheet is under **Export** in the review editor.
+
+## Limitations
+
+- Single-machine app: one worker processes one job at a time.
+- Accuracy depends on the model and the recording; always review flagged passages before use.
+- Speaker labels need the optional pyannote install (about 1 GB with PyTorch) and a one-off Hugging Face token.
+
+## Changelog and licence
+
+See [CHANGELOG.md](CHANGELOG.md). Released under the [MIT License](LICENSE).
