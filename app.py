@@ -11,12 +11,15 @@ Run with:
 Then open:
     http://127.0.0.1:5000
 
-Set a custom password via environment variable before running:
+Set a password via environment variable before running:
     export APP_PASSWORD="your-password-here"
-(Defaults to "whisper2024" if not set)
+If APP_PASSWORD is not set, a random one-time password is generated and
+printed at start-up. Set SECRET_KEY too so logins survive a restart.
 """
 
+import hmac
 import os
+import secrets
 import tempfile
 from functools import wraps
 
@@ -25,21 +28,22 @@ import soundfile as sf
 from pydub import AudioSegment
 from flask import Flask, request, jsonify, render_template_string, session, redirect, url_for
 
-import torch
-
-_original_load = torch.load
-def _patched_load(*args, **kwargs):
-    kwargs["weights_only"] = False
-    return _original_load(*args, **kwargs)
-torch.load = _patched_load
-
 import whisper
 
 app = Flask(__name__)
-app.secret_key = "whisper-transcriber-secret"
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    # Uploads larger than this are rejected (default 2 GB).
+    MAX_CONTENT_LENGTH=int(os.environ.get("MAX_UPLOAD_MB", "2048")) * 1024 * 1024,
+)
 
-# Change this to whatever password you want to use
-APP_PASSWORD = "whisper2024"
+_PASSWORD_FROM_ENV = bool(os.environ.get("APP_PASSWORD"))
+APP_PASSWORD = os.environ.get("APP_PASSWORD") or secrets.token_urlsafe(12)
+
+# Only these Whisper models can be requested from the browser.
+ALLOWED_MODELS = {"tiny", "base", "small"}
 
 try:
     from prometheus_flask_exporter import PrometheusMetrics
@@ -696,12 +700,17 @@ HTML_PAGE = """
 """
 
 
+@app.errorhandler(413)
+def too_large(_e):
+    return jsonify({"error": "File is too large."}), 413
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     error = None
     if request.method == "POST":
         entered_password = request.form.get("password", "")
-        if entered_password == APP_PASSWORD:
+        if hmac.compare_digest(entered_password.encode(), APP_PASSWORD.encode()):
             session["logged_in"] = True
             return redirect(url_for("index"))
         error = "Incorrect password. Try again."
@@ -728,6 +737,8 @@ def transcribe():
 
     uploaded_file = request.files["file"]
     model_name = request.form.get("model", "base")
+    if model_name not in ALLOWED_MODELS:
+        return jsonify({"error": "Unknown model."}), 400
     enhance = request.form.get("enhance", "true") == "true"
 
     if uploaded_file.filename == "":
@@ -765,5 +776,8 @@ def transcribe():
 if __name__ == "__main__":
     print("\n🚀 Starting Whisper Transcriber Pro XL...")
     print("   Open your browser to: http://127.0.0.1:5000")
-    print(f"   Login password: {APP_PASSWORD}\n")
+    if _PASSWORD_FROM_ENV:
+        print("   Login password: set from APP_PASSWORD\n")
+    else:
+        print(f"   APP_PASSWORD not set. One-time password: {APP_PASSWORD}\n")
     app.run(host="0.0.0.0", port=5000, debug=False)
