@@ -12,6 +12,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY *.py ./
+COPY templates ./templates
 RUN mkdir -p /app/data && chown app /app/data
 
 # Whisper models download into ~/.cache/huggingface on first use.

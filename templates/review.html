@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Review — {{ filename }}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #05060f; color: #eee; min-height: 100vh; }
+  a { color: #a29bfe; }
+  .topbar { position: sticky; top: 0; z-index: 5; background: rgba(5,6,15,0.96);
+    border-bottom: 1px solid rgba(255,255,255,0.08); padding: 12px 24px; }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; max-width: 1000px; margin: 0 auto; }
+  .title { font-weight: 700; font-size: 15px; flex: 1; min-width: 200px; }
+  .title small { display: block; color: #7a819c; font-weight: 400; font-size: 12px; margin-top: 2px; }
+  button, select, input { font: inherit; font-size: 13px; color: #eee; background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 7px 12px; }
+  button { cursor: pointer; }
+  button.primary { background: #6c5ce7; border-color: #6c5ce7; font-weight: 600; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .player { max-width: 1000px; margin: 10px auto 0; }
+  audio, video { width: 100%; max-height: 260px; border-radius: 8px; background: #000; }
+  .speakers { max-width: 1000px; margin: 10px auto 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .speakers input { width: 130px; }
+  .speakers .label { color: #7a819c; font-size: 12px; }
+  .help { color: #7a819c; font-size: 12px; max-width: 1000px; margin: 8px auto 0; }
+  main { max-width: 1000px; margin: 0 auto; padding: 16px 24px 80px; }
+  .seg { display: grid; grid-template-columns: 76px 150px 1fr; gap: 12px; padding: 10px 8px;
+    border-radius: 8px; border-left: 3px solid transparent; }
+  .seg.active { background: rgba(108,92,231,0.14); border-left-color: #6c5ce7; }
+  .seg.flagged { border-left-color: #fdcb6e; }
+  .time { color: #a29bfe; font-variant-numeric: tabular-nums; font-size: 13px; cursor: pointer;
+    background: none; border: none; padding: 2px 0; text-align: left; }
+  .time:hover { text-decoration: underline; }
+  .seg select { width: 100%; padding: 4px 6px; }
+  .text { line-height: 1.6; font-size: 15px; outline: none; padding: 2px 6px; border-radius: 6px; }
+  .text:focus { background: rgba(255,255,255,0.05); }
+  .text .low { background: rgba(253,203,110,0.25); border-radius: 3px; }
+  .flags { grid-column: 3; font-size: 11.5px; color: #fdcb6e; }
+  .edited-tag { color: #55efc4; font-size: 11px; margin-left: 6px; }
+  .status { font-size: 12px; color: #7a819c; }
+  .status.err { color: #ff7675; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="row">
+    <div class="title"><span id="fileName">{{ filename }}</span>
+      <small id="summary">Loading…</small></div>
+    <span class="status" id="status"></span>
+    <button id="saveBtn" class="primary" disabled>Save</button>
+    <a href="/">Back</a>
+  </div>
+  <div class="player" id="player"></div>
+  <div class="speakers" id="speakers"></div>
+  <div class="help">Click a time to play from there. Ctrl+Space plays or pauses. Highlighted words have low
+    confidence; yellow bars mark passages to check. Edit text in place, rename speakers above (renaming two to
+    the same name merges them).</div>
+</div>
+<main id="segments"></main>
+
+<script>
+  const JOB_ID = {{ job_id|tojson }};
+  const FLAG_TEXT = {
+    stock_phrase: 'Common Whisper artefact: check it was really said',
+    repeated: 'Repeats the previous line',
+    repetitive: 'Repetitive text',
+    possible_silence: 'Possibly silence or noise',
+    low_confidence: 'Contains low-confidence words',
+  };
+  let transcript = null, media = null, dirty = false;
+  const rows = [];
+  const $ = id => document.getElementById(id);
+
+  function hms(t) {
+    t = Math.floor(t);
+    const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+  }
+
+  function setDirty(v) {
+    dirty = v;
+    $('saveBtn').disabled = !v;
+    $('status').className = 'status';
+    $('status').textContent = v ? 'Unsaved changes' : '';
+  }
+
+  function playFrom(t) {
+    media.currentTime = t;
+    media.play();
+  }
+
+  function speakerOptions(select, current) {
+    select.replaceChildren();
+    const none = new Option('—', '');
+    select.add(none);
+    for (const [id, name] of Object.entries(transcript.speaker_names)) {
+      select.add(new Option(name, id, false, id === current));
+    }
+    if (!current) none.selected = true;
+  }
+
+  function renderSpeakers() {
+    const box = $('speakers');
+    box.replaceChildren();
+    const ids = Object.keys(transcript.speaker_names);
+    if (!ids.length) return;
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = 'Speakers:';
+    box.append(label);
+    for (const id of ids) {
+      const input = document.createElement('input');
+      input.value = transcript.speaker_names[id];
+      input.title = id;
+      input.addEventListener('change', () => {
+        const name = input.value.trim();
+        if (!name) { input.value = transcript.speaker_names[id]; return; }
+        // renaming to an existing name merges the two speakers
+        const other = Object.keys(transcript.speaker_names)
+          .find(k => k !== id && transcript.speaker_names[k] === name);
+        if (other) {
+          for (const r of rows) if (r.seg.speaker === id) r.seg.speaker = other;
+          delete transcript.speaker_names[id];
+        } else {
+          transcript.speaker_names[id] = name;
+        }
+        refreshSpeakerSelects();
+        renderSpeakers();
+        setDirty(true);
+      });
+      box.append(input);
+    }
+    const add = document.createElement('button');
+    add.textContent = '+ Speaker';
+    add.addEventListener('click', () => {
+      let n = 1;
+      while (transcript.speaker_names['NEW_' + n]) n++;
+      transcript.speaker_names['NEW_' + n] = 'Speaker ' + (Object.keys(transcript.speaker_names).length + 1);
+      refreshSpeakerSelects();
+      renderSpeakers();
+      setDirty(true);
+    });
+    box.append(add);
+  }
+
+  function refreshSpeakerSelects() {
+    for (const r of rows) if (r.select) speakerOptions(r.select, r.seg.speaker);
+  }
+
+  function renderText(el, seg) {
+    el.replaceChildren();
+    if (!seg.words || !seg.words.length) { el.textContent = seg.text; return; }
+    seg.words.forEach((w, i) => {
+      let word = w.text;
+      if (i === 0) word = word.trimStart();
+      const lead = word.match(/^\s*/)[0];
+      if (lead) el.append(lead);
+      const span = document.createElement('span');
+      span.textContent = word.trimStart();
+      if (w.probability < 0.5) {
+        span.className = 'low';
+        span.title = 'Confidence ' + Math.round(w.probability * 100) + '%';
+      }
+      el.append(span);
+    });
+  }
+
+  function renderSegments() {
+    const main = $('segments');
+    main.replaceChildren();
+    rows.length = 0;
+    const hasSpeakers = Object.keys(transcript.speaker_names).length > 0;
+    for (const seg of transcript.segments) {
+      const row = document.createElement('div');
+      row.className = 'seg' + (seg.flags.length ? ' flagged' : '');
+      const time = document.createElement('button');
+      time.className = 'time';
+      time.textContent = hms(seg.start);
+      time.addEventListener('click', () => playFrom(seg.start));
+      row.append(time);
+
+      let select = null;
+      if (hasSpeakers) {
+        select = document.createElement('select');
+        speakerOptions(select, seg.speaker);
+        select.addEventListener('change', () => { seg.speaker = select.value || null; setDirty(true); });
+        row.append(select);
+      } else {
+        row.append(document.createElement('span'));
+      }
+
+      const text = document.createElement('div');
+      text.className = 'text';
+      text.contentEditable = 'plaintext-only';
+      text.spellcheck = true;
+      renderText(text, seg);
+      text.addEventListener('input', () => { seg._newText = text.textContent; setDirty(true); });
+      row.append(text);
+
+      if (seg.flags.length || seg.edited) {
+        const flags = document.createElement('div');
+        flags.className = 'flags';
+        flags.textContent = seg.flags.map(f => FLAG_TEXT[f] || f).join(' · ');
+        if (seg.edited) {
+          const tag = document.createElement('span');
+          tag.className = 'edited-tag';
+          tag.textContent = 'edited';
+          flags.append(tag);
+        }
+        row.append(flags);
+      }
+      main.append(row);
+      rows.push({ seg, row, select });
+    }
+  }
+
+  let activeRow = null;
+  function onTime() {
+    const t = media.currentTime;
+    const r = rows.find(r => t >= r.seg.start && t < r.seg.end + 0.3);
+    if (r && r !== activeRow) {
+      if (activeRow) activeRow.row.classList.remove('active');
+      r.row.classList.add('active');
+      if (!r.row.contains(document.activeElement)) r.row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      activeRow = r;
+    }
+  }
+
+  async function save() {
+    $('saveBtn').disabled = true;
+    $('status').textContent = 'Saving…';
+    const payload = {
+      speaker_names: transcript.speaker_names,
+      segments: rows.map(r => {
+        const e = { id: r.seg.id, speaker: r.seg.speaker || null };
+        if (r.seg._newText !== undefined) e.text = r.seg._newText;
+        return e;
+      }),
+    };
+    try {
+      const res = await fetch('/api/jobs/' + JOB_ID + '/transcript', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Save failed');
+      transcript = data.transcript;
+      renderSpeakers();
+      renderSegments();
+      setDirty(false);
+      $('status').textContent = 'Saved';
+      $('summary').textContent = $('summary').textContent.replace('AI draft, not yet reviewed', 'reviewed');
+    } catch (err) {
+      $('status').className = 'status err';
+      $('status').textContent = err.message;
+      $('saveBtn').disabled = false;
+    }
+  }
+
+  async function load() {
+    const res = await fetch('/api/jobs/' + JOB_ID);
+    const job = await res.json();
+    if (!res.ok || job.status !== 'done') {
+      $('summary').textContent = job.error || 'This transcript is not ready yet.';
+      return;
+    }
+    transcript = job.transcript;
+    const isVideo = /\.(mp4|mov|m4v|webm|mkv)$/i.test(job.filename);
+    media = document.createElement(isVideo ? 'video' : 'audio');
+    media.controls = true;
+    media.preload = 'metadata';
+    media.src = '/media/' + JOB_ID;
+    media.addEventListener('timeupdate', onTime);
+    $('player').append(media);
+    $('summary').textContent = transcript.segments.length + ' passages · ' +
+      (job.flagged || 0) + ' flagged · language ' + transcript.language + ' · model ' + transcript.model +
+      (job.has_edits ? ' · reviewed' : ' · AI draft, not yet reviewed');
+    renderSpeakers();
+    renderSegments();
+  }
+
+  $('saveBtn').addEventListener('click', save);
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey && e.code === 'Space' && media) {
+      e.preventDefault();
+      media.paused ? media.play() : media.pause();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); if (dirty) save(); }
+  });
+  window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+  load();
+</script>
+</body>
+</html>

@@ -57,6 +57,7 @@ class Segment:
     no_speech_prob: float = 0.0
     flags: List[str] = field(default_factory=list)
     speaker: Optional[str] = None
+    edited: bool = False   # text changed by a human reviewer
 
 
 @dataclass
