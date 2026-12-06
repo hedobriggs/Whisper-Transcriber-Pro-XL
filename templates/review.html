@@ -41,6 +41,11 @@
   .edited-tag { color: #55efc4; font-size: 11px; margin-left: 6px; }
   .status { font-size: 12px; color: #7a819c; }
   .status.err { color: #ff7675; }
+  .history { max-width: 1000px; margin: 12px auto 0; padding: 12px 24px; font-size: 13px; }
+  .history h3 { font-size: 13px; color: #7a819c; text-transform: uppercase; margin-bottom: 6px; }
+  .history ol { list-style: none; display: grid; gap: 4px; }
+  .history li { color: #cfd3e6; }
+  .history code { color: #7a819c; font-size: 11px; }
 </style>
 </head>
 <body>
@@ -57,8 +62,11 @@
       <option value="vtt">Web subtitles (.vtt)</option>
       <option value="csv">Spreadsheet (.csv)</option>
       <option value="maxqda">MAXQDA (.txt)</option>
+      <option value="disclosure">AI disclosure sheet (.docx)</option>
     </select>
     <button id="exportBtn">Export</button>
+    <button id="signoffBtn" title="Confirm you have checked this transcript against the recording">Sign off</button>
+    <button id="historyBtn">History</button>
     <a href="/">Back</a>
   </div>
   <div class="player" id="player"></div>
@@ -67,6 +75,10 @@
     confidence; yellow bars mark passages to check. Edit text in place, rename speakers above (renaming two to
     the same name merges them).</div>
 </div>
+<aside id="history" class="history" hidden>
+  <h3>History</h3>
+  <ol id="historyList"></ol>
+</aside>
 <main id="segments"></main>
 
 <script>
@@ -79,6 +91,35 @@
     low_confidence: 'Contains low-confidence words',
   };
   let transcript = null, media = null, dirty = false;
+  let signedOff = null, hasEdits = false, baseSummary = '';
+
+  function updateSummary() {
+    const state = signedOff ? 'signed off by ' + signedOff
+      : hasEdits ? 'edited, not signed off' : 'AI draft, not yet reviewed';
+    $('summary').textContent = baseSummary + ' · ' + state;
+    $('signoffBtn').disabled = !!signedOff;
+  }
+
+  const ACTIONS = { uploaded: 'Uploaded', transcribed: 'AI draft created', edited: 'Edited',
+    signed_off: 'Signed off', exported: 'Exported', failed: 'Failed' };
+
+  async function loadHistory() {
+    const entries = await (await fetch('/api/jobs/' + JOB_ID + '/audit')).json();
+    $('historyList').replaceChildren(...entries.map(e => {
+      const li = document.createElement('li');
+      let what = ACTIONS[e.action] || e.action;
+      if (e.action === 'edited' && e.details) what += ' (' + e.details.text_changes.length + ' passages)';
+      if (e.action === 'exported' && e.details) what += ' as ' + e.details.format;
+      li.textContent = new Date(e.at * 1000).toLocaleString() + ' · ' + (e.username || '') + ' · ' + what + ' ';
+      if (e.sha256) {
+        const code = document.createElement('code');
+        code.textContent = 'sha256 ' + e.sha256.slice(0, 12) + '…';
+        code.title = e.sha256;
+        li.append(code);
+      }
+      return li;
+    }));
+  }
   const rows = [];
   const $ = id => document.getElementById(id);
 
@@ -258,7 +299,10 @@
       renderSegments();
       setDirty(false);
       $('status').textContent = 'Saved';
-      $('summary').textContent = $('summary').textContent.replace('AI draft, not yet reviewed', 'reviewed');
+      hasEdits = true;
+      signedOff = null;  // any edit needs a fresh sign-off
+      updateSummary();
+      if (!$('history').hidden) loadHistory();
     } catch (err) {
       $('status').className = 'status err';
       $('status').textContent = err.message;
@@ -281,14 +325,27 @@
     media.src = '/media/' + JOB_ID;
     media.addEventListener('timeupdate', onTime);
     $('player').append(media);
-    $('summary').textContent = transcript.segments.length + ' passages · ' +
-      (job.flagged || 0) + ' flagged · language ' + transcript.language + ' · model ' + transcript.model +
-      (job.has_edits ? ' · reviewed' : ' · AI draft, not yet reviewed');
+    signedOff = job.signed_off ? job.signed_off_by : null;
+    baseSummary = transcript.segments.length + ' passages · ' + (job.flagged || 0) + ' flagged · language ' +
+      transcript.language + ' · model ' + transcript.model;
+    hasEdits = job.has_edits;
+    updateSummary();
     renderSpeakers();
     renderSegments();
   }
 
   $('saveBtn').addEventListener('click', save);
+  $('signoffBtn').addEventListener('click', async () => {
+    if (dirty) { alert('Save your changes before signing off.'); return; }
+    if (!confirm('Sign off: you have checked this transcript against the recording?')) return;
+    const res = await fetch('/api/jobs/' + JOB_ID + '/signoff', { method: 'POST' });
+    const data = await res.json();
+    if (res.ok) { signedOff = data.signed_off_by; updateSummary(); if (!$('history').hidden) loadHistory(); }
+  });
+  $('historyBtn').addEventListener('click', () => {
+    $('history').hidden = !$('history').hidden;
+    if (!$('history').hidden) loadHistory();
+  });
   $('exportBtn').addEventListener('click', () => {
     if (dirty && !confirm('You have unsaved changes. Export the last saved version?')) return;
     window.location.href = '/api/jobs/' + JOB_ID + '/export/' + $('exportFormat').value;

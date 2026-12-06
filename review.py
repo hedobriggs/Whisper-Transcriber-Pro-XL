@@ -50,7 +50,7 @@ def apply_edits(current: dict, payload: dict) -> Tuple[dict, str]:
                 seg.text = text
                 seg.edited = True
                 seg.words = []  # word timings no longer match the text
-                seg.flags = [f for f in seg.flags if f not in ("low_confidence",)]
+                seg.flags = []  # a person has now checked and rewritten this passage
         if "speaker" in edit:
             spk = edit["speaker"]
             if spk is not None and spk not in clean_names:
@@ -66,3 +66,23 @@ def apply_edits(current: dict, payload: dict) -> Tuple[dict, str]:
     else:
         text = engine.format_with_paragraphs(transcript.segments)
     return transcript.to_dict(), text
+
+
+def diff(before: dict, after: dict) -> dict:
+    """Summary of what a reviewer changed, kept in the audit log."""
+    b = {s["id"]: s for s in before["segments"]}
+    text_changes, speaker_changes = [], 0
+    for seg in after["segments"]:
+        old = b.get(seg["id"])
+        if not old:
+            continue
+        if old["text"] != seg["text"]:
+            text_changes.append({"id": seg["id"], "start": seg["start"],
+                                 "before": old["text"], "after": seg["text"]})
+        if old.get("speaker") != seg.get("speaker"):
+            speaker_changes += 1
+    renamed = {k: {"before": v, "after": after.get("speaker_names", {}).get(k)}
+               for k, v in (before.get("speaker_names") or {}).items()
+               if after.get("speaker_names", {}).get(k) != v}
+    return {"text_changes": text_changes, "speaker_changes": speaker_changes,
+            "speakers_renamed_or_merged": renamed}
