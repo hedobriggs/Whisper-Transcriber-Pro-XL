@@ -28,6 +28,7 @@ from flask import (Flask, request, jsonify, render_template, render_template_str
 import diarize
 import engine
 import exports
+import formatting
 import jobs
 import review
 import store
@@ -500,7 +501,20 @@ HTML_PAGE = """
     white-space: pre-wrap;
     display: none;
     color: #d8dbee;
+    max-height: 520px;
+    overflow-y: auto;
   }
+  .result-box.formatted { white-space: normal; padding: 6px 22px; }
+  .para { display: flex; gap: 14px; padding: 10px 0; }
+  .para.turn { border-top: 1px solid rgba(255,255,255,0.06); padding-top: 14px; }
+  .para.turn:first-child { border-top: none; }
+  .para .ts {
+    flex: 0 0 auto; font: 11.5px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #7a819c; padding-top: 2px; min-width: 62px;
+  }
+  .para .body { flex: 1; text-wrap: pretty; }
+  .para .spk { display: block; font-weight: 700; color: #a99cff; font-size: 12.5px;
+    letter-spacing: 0.02em; margin-bottom: 2px; }
 
   .save-btn {
     margin-top: 14px;
@@ -725,7 +739,7 @@ HTML_PAGE = """
     lastFileName = job.filename;
     lastJobId = job.id;
     document.getElementById('exportFormat').style.display = 'block';
-    resultBox.textContent = lastTranscript;
+    renderTranscript(job);
     errorText.style.display = 'none';
     if (job.flagged) {
       showError(job.flagged + ' passage(s) flagged for review (low confidence or possible invented text).');
@@ -736,6 +750,41 @@ HTML_PAGE = """
     const reviewLink = document.getElementById('reviewLink');
     reviewLink.href = '/review/' + job.id;
     reviewLink.style.display = 'block';
+  }
+
+  function fmtTime(sec) {
+    const s = Math.floor(sec);
+    const pad = n => String(n).padStart(2, '0');
+    return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s % 3600 / 60)) + ':' + pad(s % 60);
+  }
+
+  // One block per paragraph: timestamp on the left, speaker name at the start of each turn.
+  function renderTranscript(job) {
+    const paras = job.paragraphs || [];
+    if (!paras.length) {
+      resultBox.classList.remove('formatted');
+      resultBox.textContent = lastTranscript;
+      return;
+    }
+    resultBox.classList.add('formatted');
+    resultBox.replaceChildren(...paras.map(p => {
+      const row = document.createElement('div');
+      row.className = 'para' + (p.speaker && p.new_turn ? ' turn' : '');
+      const ts = document.createElement('span');
+      ts.className = 'ts';
+      ts.textContent = fmtTime(p.start);
+      const body = document.createElement('div');
+      body.className = 'body';
+      if (p.speaker && p.new_turn) {
+        const spk = document.createElement('span');
+        spk.className = 'spk';
+        spk.textContent = p.speaker;
+        body.append(spk);
+      }
+      body.append(document.createTextNode(p.text));
+      row.append(ts, body);
+      return row;
+    }));
   }
 
   async function openJob(id) {
@@ -913,6 +962,11 @@ def get_job(job_id):
     job["signed_off"] = job["signed_off_at"] is not None
     if current:
         job["flagged"] = sum(1 for seg in current["segments"] if seg["flags"])
+        job["paragraphs"] = [
+            {k: para[k] for k in ("start", "speaker", "new_turn", "text")}
+            for para in formatting.paragraphs(current["segments"], current.get("speaker_names"),
+                                             current.get("language"))
+        ]
     return jsonify(job)
 
 

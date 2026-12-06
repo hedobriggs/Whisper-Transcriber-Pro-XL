@@ -37,4 +37,4 @@ def test_format_by_speaker(fake_model):
                                  fake_segment(65, 66, "Great.")])
     diarize.assign_speakers(t, [(0, 1, "A"), (1, 2, "B"), (60, 70, "B")], template="focus_group")
     assert diarize.format_by_speaker(t) == (
-        "[00:00:00] Moderator: Welcome.\n\n[00:00:01] R1: Thanks. Great.")
+        "[00:00:00] Moderator: Welcome.\n\n[00:00:01] R1: Thanks.\n\n[00:01:05] Great.")

@@ -18,6 +18,7 @@
 - GitHub Actions CI (tests on Python 3.11 and 3.13, Docker build), MIT licence, README with architecture and screenshots, Mac run guide.
 
 ### Fixed
+- Readable transcript layout: Whisper's short segments are joined into proper paragraphs that break on speaker turns, pauses and length (only at sentence ends where possible), with a timestamp per paragraph and the speaker name at the start of each turn. Stray spaces before punctuation, leading "..." and lowercase sentence starts at segment joins are tidied. The result view, TXT, Word and MAXQDA exports all use the same layout.
 - Python 3.13 support (`audioop-lts` replaces the removed `audioop` module used by pydub).
 
 ## [0.2.0] — 2026-08-31
