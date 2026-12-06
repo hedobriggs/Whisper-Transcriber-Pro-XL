@@ -11,7 +11,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py engine.py ./
+COPY *.py ./
+RUN mkdir -p /app/data && chown app /app/data
 
 # Whisper models download into ~/.cache/huggingface on first use.
 USER app
