@@ -1,6 +1,6 @@
 # Whisper Transcriber Pro XL — Research Edition
 
-[![CI](https://github.com/hedobriggs/whisper-transcriber-pro-xl/actions/workflows/ci.yml/badge.svg)](https://github.com/hedobriggs/whisper-transcriber-pro-xl/actions/workflows/ci.yml)
+[![CI](https://github.com/hedobriggs/Whisper-Transcriber-Pro-XL/actions/workflows/ci.yml/badge.svg)](https://github.com/hedobriggs/Whisper-Transcriber-Pro-XL/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.11 | 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.13-blue)
 
@@ -61,8 +61,8 @@ flowchart LR
 You need Python 3.11+ and [ffmpeg](https://ffmpeg.org/).
 
 ```bash
-git clone https://github.com/hedobriggs/whisper-transcriber-pro-xl.git
-cd whisper-transcriber-pro-xl
+git clone https://github.com/hedobriggs/Whisper-Transcriber-Pro-XL.git
+cd Whisper-Transcriber-Pro-XL
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt                 # add requirements-diarization.txt for speaker labels
 export APP_PASSWORD='choose-a-long-password'    # first-run password for the "admin" account

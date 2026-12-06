@@ -15,8 +15,8 @@ brew install python@3.11 ffmpeg git
 
 ```bash
 cd ~
-git clone https://github.com/hedobriggs/whisper-transcriber-pro-xl.git
-cd whisper-transcriber-pro-xl
+git clone https://github.com/hedobriggs/Whisper-Transcriber-Pro-XL.git
+cd Whisper-Transcriber-Pro-XL
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -28,7 +28,7 @@ speaker labelling is slow on a CPU. Add it later if you want to show speaker lab
 ## 3. Start the app (every time)
 
 ```bash
-cd ~/whisper-transcriber-pro-xl
+cd ~/Whisper-Transcriber-Pro-XL
 source .venv/bin/activate
 export APP_PASSWORD='choose-a-long-password'
 export SECRET_KEY='any-long-random-text-keep-it-the-same'
