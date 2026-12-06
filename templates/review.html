@@ -50,6 +50,15 @@
       <small id="summary">Loading…</small></div>
     <span class="status" id="status"></span>
     <button id="saveBtn" class="primary" disabled>Save</button>
+    <select id="exportFormat" title="Export format">
+      <option value="docx">Word (.docx)</option>
+      <option value="txt">Text (.txt)</option>
+      <option value="srt">Subtitles (.srt)</option>
+      <option value="vtt">Web subtitles (.vtt)</option>
+      <option value="csv">Spreadsheet (.csv)</option>
+      <option value="maxqda">MAXQDA (.txt)</option>
+    </select>
+    <button id="exportBtn">Export</button>
     <a href="/">Back</a>
   </div>
   <div class="player" id="player"></div>
@@ -280,6 +289,10 @@
   }
 
   $('saveBtn').addEventListener('click', save);
+  $('exportBtn').addEventListener('click', () => {
+    if (dirty && !confirm('You have unsaved changes. Export the last saved version?')) return;
+    window.location.href = '/api/jobs/' + JOB_ID + '/export/' + $('exportFormat').value;
+  });
   document.addEventListener('keydown', e => {
     if (e.ctrlKey && e.code === 'Space' && media) {
       e.preventDefault();

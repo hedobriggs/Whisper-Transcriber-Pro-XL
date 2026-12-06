@@ -110,3 +110,15 @@ def test_job_with_speakers(client, fake_model, monkeypatch):
     assert job["status"] == "done", job
     assert job["text"] == "[00:00:00] Moderator: Welcome\n\n[00:00:01] R1: Hi"
     assert job["transcript"]["speaker_names"] == {"A": "Moderator", "B": "R1"}
+
+
+def test_export_endpoint(client, fake_model):
+    fake_model([fake_segment(0, 1, "Hello")])
+    login(client)
+    job_id = upload(client).get_json()["id"]
+    r = client.get(f"/api/jobs/{job_id}/export/srt")
+    assert r.status_code == 200
+    assert 'filename="group1.srt"' in r.headers["Content-Disposition"]
+    assert b"00:00:00,000 --> 00:00:01,000" in r.data
+    assert client.get(f"/api/jobs/{job_id}/export/docx").data[:2] == b"PK"
+    assert client.get(f"/api/jobs/{job_id}/export/exe").status_code == 400
