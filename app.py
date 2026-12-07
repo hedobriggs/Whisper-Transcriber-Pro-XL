@@ -94,12 +94,13 @@ LOGIN_PAGE = """
 <style>
   body { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 20px; }
   .brand { margin-bottom: 28px; }
-  .login-card { width: 100%; max-width: 400px; padding: 36px 36px 30px; }
-  h1 { font-size: 28px; margin-bottom: 6px; }
+  .login-card { width: 100%; max-width: 420px; padding: 38px 38px 32px; }
+  .chip { margin-bottom: 18px; }
+  h1 { font-size: 40px; line-height: 1.1; margin-bottom: 8px; }
   .tagline { color: var(--ink-2); font-size: 14.5px; margin-bottom: 26px; }
   .field { margin-bottom: 16px; }
   .notice { margin-bottom: 16px; }
-  .signin-btn { width: 100%; padding: 12px; margin-top: 6px; font-size: 15px; }
+  .signin-btn { width: 100%; padding: 13px; margin-top: 8px; font-size: 15px; }
   .footer-note { display: flex; align-items: center; gap: 8px; justify-content: center; color: var(--muted);
     font-size: 12.5px; margin-top: 22px; }
   .footer-note svg { width: 14px; height: 14px; flex-shrink: 0; }
@@ -112,6 +113,7 @@ LOGIN_PAGE = """
   </div>
 
   <div class="login-card card">
+    <span class="chip">Private, on-device transcription</span>
     <h1>Welcome back</h1>
     <p class="tagline">Sign in to your transcription studio.</p>
 
@@ -150,46 +152,47 @@ HTML_PAGE = """
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
 <style>
-  .topbar { border-bottom: 1px solid var(--line); background: rgba(255, 252, 247, 0.7); }
-  .topbar-inner { max-width: 760px; margin: 0 auto; padding: 14px 24px;
+  .topbar { border-bottom: 1px solid var(--line); }
+  .topbar-inner { max-width: 820px; margin: 0 auto; padding: 14px 24px;
     display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .nav { display: flex; align-items: center; gap: 4px; }
-  .nav .btn { padding: 7px 12px; font-size: 13.5px; font-weight: 500; }
-  .nav .who { color: var(--muted); font-size: 13px; margin-right: 6px; }
+  .nav { gap: 6px; }
+  .nav .btn { padding: 8px 16px; font-size: 14px; }
+  .nav .who { color: var(--muted); font-size: 14px; margin-right: 8px; }
 
-  .wrap { max-width: 760px; margin: 0 auto; padding: 40px 24px 72px; }
-  .intro h1 { font-size: 34px; line-height: 1.15; margin-bottom: 8px; }
-  .intro p { color: var(--ink-2); font-size: 15.5px; max-width: 520px; margin-bottom: 28px; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 44px 24px 72px; }
+  .intro .chip { margin-bottom: 18px; }
+  .intro h1 { font-size: 56px; line-height: 1.05; margin-bottom: 14px; }
+  .intro p { color: var(--ink-2); font-size: 16.5px; max-width: 540px; margin-bottom: 32px; }
 
-  .card { padding: 28px; }
+  .card { padding: 30px; }
   .card + .card { margin-top: 20px; }
-  .section-title { font-family: var(--font-display); font-weight: 560; font-size: 19px;
-    font-variation-settings: "opsz" 24; margin-bottom: 14px; }
+  .section-title { font-weight: 400; font-size: 22px; margin-bottom: 14px; }
 
   .dropzone {
-    border: 1.5px dashed var(--line-strong);
-    border-radius: 14px;
+    border: 1.5px dashed #c4c1ba;
+    border-radius: 18px;
     padding: 36px 20px;
     text-align: center;
     cursor: pointer;
-    background: var(--bg);
+    background: rgba(255, 255, 255, 0.45);
     transition: border-color 0.15s, background 0.15s;
   }
-  .dropzone:hover { border-color: var(--accent); background: #fbf3ec; }
+  .dropzone:hover { border-color: var(--ink); background: rgba(255, 255, 255, 0.75); }
   .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
   .dropzone .icon { width: 44px; height: 44px; border-radius: 50%; margin: 0 auto 12px;
-    background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; }
+    background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: center; }
   .dropzone .icon svg { width: 22px; height: 22px; }
   .dropzone .main-text { font-weight: 600; font-size: 15px; }
-  .dropzone .main-text u { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  .dropzone .main-text u { color: var(--ink); text-decoration-thickness: 1px; text-underline-offset: 3px; }
   .dropzone .sub-text { color: var(--muted); font-size: 13px; margin-top: 4px; }
   #fileInput { display: none; }
 
   .file-picked {
     margin-top: 12px;
-    background: var(--surface-2);
-    border-radius: var(--radius);
-    padding: 10px 14px;
+    background: #fff;
+    border-radius: 999px;
+    padding: 9px 18px;
     font-size: 14px;
     display: none;
     align-items: center;
@@ -204,9 +207,9 @@ HTML_PAGE = """
 
   .toggle-row {
     display: flex; align-items: center; justify-content: space-between; gap: 14px;
-    margin-top: 20px; padding: 14px 16px;
-    background: var(--bg);
-    border: 1px solid var(--line);
+    margin-top: 20px; padding: 14px 18px;
+    background: rgba(255, 255, 255, 0.55);
+    border: 1px solid var(--glass-line);
     border-radius: var(--radius);
   }
   .toggle-row .title { display: block; font-size: 14px; font-weight: 600; }
@@ -217,11 +220,11 @@ HTML_PAGE = """
     border-radius: 24px; transition: background 0.2s; }
   .slider:before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px;
     background: #fff; border-radius: 50%; box-shadow: 0 1px 2px rgba(0,0,0,0.15); transition: transform 0.2s; }
-  .switch input:checked + .slider { background: var(--green); }
+  .switch input:checked + .slider { background: var(--ink); }
   .switch input:checked + .slider:before { transform: translateX(18px); }
-  .switch input:focus-visible + .slider { box-shadow: 0 0 0 3px rgba(180, 83, 42, 0.2); }
+  .switch input:focus-visible + .slider { box-shadow: 0 0 0 3px rgba(18, 18, 18, 0.15); }
 
-  .transcribe-btn { width: 100%; margin-top: 24px; padding: 13px; font-size: 15.5px; }
+  .transcribe-btn { width: 100%; margin-top: 24px; padding: 14px; font-size: 16px; }
   .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.45); border-top-color: #fff;
     border-radius: 50%; animation: spin 0.8s linear infinite; display: none; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -230,14 +233,13 @@ HTML_PAGE = """
   .error-text { margin-top: 14px; display: none; background: var(--danger-soft); color: var(--danger);
     border-radius: var(--radius); padding: 10px 14px; font-size: 13.5px; }
 
-  .result-label { display: none; font-family: var(--font-display); font-weight: 560; font-size: 19px;
-    font-variation-settings: "opsz" 24; margin: 28px 0 12px; }
+  .result-label { display: none; font-weight: 400; font-size: 22px; letter-spacing: -0.02em; margin: 30px 0 12px; }
   .result-box {
     display: none;
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 18px 20px;
+    background: rgba(255, 255, 255, 0.7);
+    border: 1px solid var(--glass-line);
+    border-radius: 18px;
+    padding: 20px 22px;
     min-height: 90px;
     font-size: 15px;
     line-height: 1.75;
@@ -247,7 +249,7 @@ HTML_PAGE = """
     overflow: auto;
   }
   .result-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-  .export-format { display: none; margin-top: 14px; flex: 1 1 220px; width: auto; }
+  .export-format { display: none; margin-top: 14px; flex: 1 1 220px; width: auto; border-radius: 999px; padding-left: 18px; }
   .save-btn { display: none; margin-top: 14px; text-align: center; flex: 0 0 auto; }
   .review-link { flex: 1 1 100%; padding: 12px; }
 
@@ -256,9 +258,9 @@ HTML_PAGE = """
   .job-item { display: flex; justify-content: space-between; align-items: center; gap: 12px;
     padding: 11px 4px; border-top: 1px solid var(--line); cursor: pointer; font-size: 14px; }
   .job-item:first-child { border-top: none; }
-  .job-item:hover { color: var(--accent); }
+  .job-item:hover { color: var(--ink-2); }
   .job-item .meta { white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--ink-2);
-    background: var(--surface-2); border-radius: 999px; padding: 3px 10px; text-transform: capitalize; }
+    background: #fff; border-radius: 999px; padding: 4px 12px; text-transform: capitalize; }
 </style>
 </head>
 <body>
@@ -272,15 +274,16 @@ HTML_PAGE = """
     <nav class="nav">
       <span class="who">{{ session.user.username }}</span>
       {% if session.user.role == 'admin' %}<a href="/admin/users" class="btn btn-quiet">Users</a>{% endif %}
-      <a href="/logout" class="btn btn-quiet">Sign out</a>
+      <a href="/logout" class="btn btn-primary">Sign out</a>
     </nav>
   </div>
 </header>
 
 <main class="wrap">
   <div class="intro">
+    <span class="chip">Runs on this machine · nothing is uploaded</span>
     <h1>Transcription studio</h1>
-    <p>Add a recording and get a transcript you can check, edit and export. Everything runs on this machine.</p>
+    <p>Add a recording and get a transcript you can check, edit and export.</p>
   </div>
 
   <section class="card">
