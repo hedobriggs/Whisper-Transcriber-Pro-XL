@@ -11,6 +11,8 @@ import os
 import time
 from typing import Dict, List, Tuple
 
+import formatting
+
 DOCX_TEMPLATE = os.environ.get("DOCX_TEMPLATE")  # optional house-style .docx
 
 
@@ -33,28 +35,19 @@ def _hms(seconds: float) -> str:
     return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
 
 
-def turns(t: dict) -> List[Dict]:
-    """Merge consecutive segments by the same speaker into turns."""
-    out: List[Dict] = []
-    for seg in t["segments"]:
-        spk = _speaker(t, seg)
-        if out and spk and out[-1]["speaker"] == spk:
-            out[-1]["end"] = seg["end"]
-            out[-1]["text"] += " " + seg["text"]
-        else:
-            out.append({"start": seg["start"], "end": seg["end"], "speaker": spk, "text": seg["text"]})
-    return out
+def paragraphs(t: dict) -> List[Dict]:
+    """Readable paragraphs: split on speaker turns, pauses and length (see formatting.py)."""
+    return formatting.paragraphs(t["segments"], t.get("speaker_names") or {}, t.get("language"))
 
 
 WATERMARK = "AI DRAFT – UNVERIFIED. Check against the recording before use."
 
 
 def to_txt(t: dict, meta: dict) -> bytes:
-    lines = [] if meta.get("reviewed") else [WATERMARK]
-    for turn in turns(t):
-        label = f"{turn['speaker']}: " if turn["speaker"] else ""
-        lines.append(f"[{_hms(turn['start'])}] {label}{turn['text']}")
-    return ("\n\n".join(lines) + "\n").encode("utf-8")
+    body = formatting.render_text(paragraphs(t))
+    if not meta.get("reviewed"):
+        body = WATERMARK + "\n\n" + body
+    return (body + "\n").encode("utf-8")
 
 
 def to_srt(t: dict, meta: dict) -> bytes:
@@ -92,11 +85,12 @@ def to_csv(t: dict, meta: dict) -> bytes:
 def to_maxqda(t: dict, meta: dict) -> bytes:
     """MAXQDA transcript import: '#hh:mm:ss-d#' timestamps and 'Speaker: text' lines."""
     lines = []
-    for turn in turns(t):
-        s = turn["start"]
+    for para in paragraphs(t):
+        s = para["start"]
         stamp = f"#{_hms(s)}-{int((s % 1) * 10)}#"
-        label = f"{turn['speaker']}: " if turn["speaker"] else ""
-        lines.append(f"{label}{turn['text']} {stamp}")
+        # MAXQDA codes by speaker per paragraph, so every paragraph keeps its label
+        label = f"{para['speaker']}: " if para["speaker"] else ""
+        lines.append(f"{label}{para['text']} {stamp}")
     return ("\n\n".join(lines) + "\n").encode("utf-8")
 
 
@@ -135,14 +129,18 @@ def to_docx(t: dict, meta: dict) -> bytes:
         doc.add_paragraph("Speakers: " + ", ".join(names.values()))
 
     doc.add_paragraph()
-    for turn in turns(t):
+    for para in paragraphs(t):
         p = doc.add_paragraph()
-        stamp = p.add_run(f"[{_hms(turn['start'])}] ")
+        p.paragraph_format.space_after = Pt(8)
+        p.paragraph_format.line_spacing = 1.15
+        if para["speaker"] and para["new_turn"]:
+            p.paragraph_format.space_before = Pt(6)
+        stamp = p.add_run(f"[{_hms(para['start'])}] ")
         stamp.font.color.rgb = RGBColor(0x80, 0x80, 0x80)
         stamp.font.size = Pt(9)
-        if turn["speaker"]:
-            p.add_run(f"{turn['speaker']}: ").bold = True
-        p.add_run(turn["text"])
+        if para["speaker"] and para["new_turn"]:
+            p.add_run(f"{para['speaker']}: ").bold = True
+        p.add_run(para["text"])
 
     buf = io.BytesIO()
     doc.save(buf)

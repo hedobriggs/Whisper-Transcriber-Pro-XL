@@ -62,7 +62,7 @@ def test_save_keeps_ai_draft(client, fake_model):  # noqa: F811
 
     job = client.get(f"/api/jobs/{job_id}").get_json()
     assert job["has_edits"]
-    assert job["text"] == "Hello\n\nworld"
+    assert job["text"] == "[00:00:00] Hello\n\n[00:00:05] World"
     assert job["transcript"]["segments"][0]["text"] == "Hello"
     assert job["draft"]["segments"][0]["text"] == "Helo"
 

@@ -39,11 +39,13 @@ def test_csv_round_trips():
     assert rows[3][6] == 'Too salty, "really".'
 
 
-def test_txt_merges_turns():
+def test_txt_paragraphs():
     assert exports.to_txt(T, META).decode().startswith("AI DRAFT")
     out = exports.to_txt(T, {**META, "reviewed": True}).decode()
+    # the hour-long gap starts a new paragraph; the speaker name only opens a turn
     assert out == ("[00:00:00] Moderator: Welcome, everyone.\n\n"
-                   "[00:00:02] R1: It was salty. Too salty, \"really\".\n")
+                   "[00:00:02] R1: It was salty.\n\n"
+                   "[01:02:03] Too salty, \"really\".\n")
 
 
 def test_maxqda_timestamps():

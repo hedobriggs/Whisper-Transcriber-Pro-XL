@@ -126,25 +126,6 @@ def diarize(audio_path: str, transcript: Transcript, template: str = "generic",
 
 
 def format_by_speaker(transcript: Transcript) -> str:
-    """Plain-text transcript with one block per speaker turn and a timestamp."""
-    names = transcript.speaker_names or {}
-    blocks, current, text = [], None, []
-    for seg in transcript.segments:
-        if seg.speaker != current and text:
-            blocks.append(text)
-            text = []
-        if not text:
-            stamp = _hms(seg.start)
-            label = names.get(seg.speaker, seg.speaker or "Unknown")
-            text = [f"[{stamp}] {label}:", seg.text]
-        else:
-            text.append(seg.text)
-        current = seg.speaker
-    if text:
-        blocks.append(text)
-    return "\n\n".join(" ".join(b) for b in blocks)
-
-
-def _hms(seconds: float) -> str:
-    s = int(seconds)
-    return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
+    """Plain-text transcript with speaker turns and timestamps (see formatting.py)."""
+    import formatting
+    return formatting.transcript_text(transcript)
