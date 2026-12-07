@@ -17,6 +17,9 @@
 - DPIA template.
 - GitHub Actions CI (tests on Python 3.11 and 3.13, Docker build), MIT licence, README with architecture and screenshots, Mac run guide.
 
+### Changed
+- New look across every page: soft warm-grey background, black pill buttons, frosted cards and the Outfit typeface (bundled, so the app still works offline). Shared styles live in `static/theme.css`.
+
 ### Fixed
 - Python 3.13 support (`audioop-lts` replaces the removed `audioop` module used by pydub).
 
