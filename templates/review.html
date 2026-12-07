@@ -4,52 +4,85 @@
 <meta charset="UTF-8">
 <title>Review — {{ filename }}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background: #05060f; color: #eee; min-height: 100vh; }
-  a { color: #a29bfe; }
-  .topbar { position: sticky; top: 0; z-index: 5; background: rgba(5,6,15,0.96);
-    border-bottom: 1px solid rgba(255,255,255,0.08); padding: 12px 24px; }
-  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; max-width: 1000px; margin: 0 auto; }
-  .title { font-weight: 700; font-size: 15px; flex: 1; min-width: 200px; }
-  .title small { display: block; color: #7a819c; font-weight: 400; font-size: 12px; margin-top: 2px; }
-  button, select, input { font: inherit; font-size: 13px; color: #eee; background: rgba(255,255,255,0.06);
-    border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 7px 12px; }
-  button { cursor: pointer; }
-  button.primary { background: #6c5ce7; border-color: #6c5ce7; font-weight: 600; }
-  button:disabled { opacity: 0.5; cursor: default; }
-  .player { max-width: 1000px; margin: 10px auto 0; }
-  audio, video { width: 100%; max-height: 260px; border-radius: 8px; background: #000; }
-  .speakers { max-width: 1000px; margin: 10px auto 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .speakers input { width: 130px; }
-  .speakers .label { color: #7a819c; font-size: 12px; }
-  .help { color: #7a819c; font-size: 12px; max-width: 1000px; margin: 8px auto 0; }
-  main { max-width: 1000px; margin: 0 auto; padding: 16px 24px 80px; }
+  button, .speakers input, .seg select, #exportFormat { font-size: 13.5px; }
+  button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; font-weight: 500;
+    border-radius: 999px; border: 1px solid #b9b6af; background: transparent;
+    color: var(--ink); cursor: pointer; transition: background 0.15s; }
+  button:hover { background: rgba(255, 255, 255, 0.65); }
+  button.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  button.primary:hover { background: var(--accent-hover); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.primary:disabled:hover { background: var(--accent); }
+
+  .topbar { position: sticky; top: 0; z-index: 5; background: rgba(236, 235, 231, 0.82);
+    border-bottom: 1px solid var(--line); padding: 14px 24px 12px;
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+  .row, .player, .speakers, .help { max-width: 1000px; margin-left: auto; margin-right: auto; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .back { display: inline-flex; align-items: center; gap: 4px; font-size: 13.5px; text-decoration: none;
+    color: var(--ink-2); padding: 6px 8px 6px 0; }
+  .back:hover { color: var(--ink); }
+  .title { flex: 1; min-width: 220px; font-weight: 400; letter-spacing: -0.02em;
+    font-size: 24px; line-height: 1.2; overflow-wrap: anywhere; }
+  .title small { display: block; font-family: var(--font-body); color: var(--muted); font-weight: 400;
+    font-size: 13px; margin-top: 3px; }
+  #exportFormat { width: auto; padding: 8px 36px 8px 16px; border-radius: 999px; }
+  .status { font-size: 13px; color: var(--muted); }
+  .status.err { color: var(--danger); }
+
+  .player { margin-top: 12px; }
+  audio, video { display: block; width: 100%; max-height: 260px; border-radius: var(--radius); }
+  audio { height: 46px; border-radius: 999px; background: #fff; }
+  video { background: #1d1916; }
+  audio::-webkit-media-controls-panel { background: #fff; }
+
+  .speakers { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .speakers:empty { display: none; }
+  .speakers input { width: 130px; padding: 7px 14px; border-radius: 999px; background: #fff; }
+  .speakers .label { color: var(--ink-2); font-size: 13px; font-weight: 600; margin-right: 2px; }
+  .help { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
+
+  main { max-width: 1000px; margin: 24px auto 0; padding: 14px 18px; background: var(--glass);
+    border: 1px solid var(--glass-line); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+  main:empty { display: none; }
+  body { padding-bottom: 80px; }
   .seg { display: grid; grid-template-columns: 76px 150px 1fr; gap: 12px; padding: 10px 8px;
-    border-radius: 8px; border-left: 3px solid transparent; }
-  .seg.active { background: rgba(108,92,231,0.14); border-left-color: #6c5ce7; }
-  .seg.flagged { border-left-color: #fdcb6e; }
-  .time { color: #a29bfe; font-variant-numeric: tabular-nums; font-size: 13px; cursor: pointer;
-    background: none; border: none; padding: 2px 0; text-align: left; }
-  .time:hover { text-decoration: underline; }
-  .seg select { width: 100%; padding: 4px 6px; }
-  .text { line-height: 1.6; font-size: 15px; outline: none; padding: 2px 6px; border-radius: 6px; }
-  .text:focus { background: rgba(255,255,255,0.05); }
-  .text .low { background: rgba(253,203,110,0.25); border-radius: 3px; }
-  .flags { grid-column: 3; font-size: 11.5px; color: #fdcb6e; }
-  .edited-tag { color: #55efc4; font-size: 11px; margin-left: 6px; }
-  .status { font-size: 12px; color: #7a819c; }
-  .status.err { color: #ff7675; }
-  .history { max-width: 1000px; margin: 12px auto 0; padding: 12px 24px; font-size: 13px; }
-  .history h3 { font-size: 13px; color: #7a819c; text-transform: uppercase; margin-bottom: 6px; }
-  .history ol { list-style: none; display: grid; gap: 4px; }
-  .history li { color: #cfd3e6; }
-  .history code { color: #7a819c; font-size: 11px; }
+    border-radius: 12px; border-left: 3px solid transparent; }
+  .seg + .seg { margin-top: 2px; }
+  .seg.active { background: #fff; border-left-color: var(--ink); box-shadow: 0 1px 3px rgba(20,20,20,0.06); }
+  .seg.flagged { border-left-color: #d9a441; background: linear-gradient(90deg, var(--amber-soft), transparent 60%); }
+  .seg.flagged.active { background: #fff; }
+  .time { color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: 13.5px; font-weight: 500;
+    cursor: pointer; background: none; border: none; padding: 4px 0; text-align: left; align-self: start; }
+  .time:hover { text-decoration: underline; background: none; }
+  .seg select { padding: 5px 30px 5px 12px; border-radius: 999px; background-color: #fff; background-position: right 11px center; align-self: start; }
+  .text { line-height: 1.65; font-size: 15.5px; outline: none; padding: 3px 8px; border-radius: 6px; }
+  .text:hover { background: rgba(255, 255, 255, 0.5); }
+  .text:focus { background: var(--surface); box-shadow: 0 0 0 1.5px var(--line-strong); }
+  .text .low { background: var(--amber-mark); border-radius: 3px; padding: 0 1px; }
+  .flags { grid-column: 3; font-size: 12.5px; color: var(--amber); padding-left: 8px; }
+  .edited-tag { color: var(--green); background: var(--green-soft); font-size: 11.5px; font-weight: 600;
+    margin-left: 6px; padding: 1px 7px; border-radius: 999px; }
+
+  .history { max-width: 1000px; margin: 20px auto 0; padding: 18px 22px; font-size: 13.5px;
+    background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--radius-lg); }
+  .history h3 { font-size: 20px; margin-bottom: 10px; }
+  .history ol { list-style: none; display: grid; gap: 6px; }
+  .history li { color: var(--ink-2); }
+  .history code { color: var(--muted); font-size: 11.5px; }
+  @media (max-width: 700px) {
+    .seg { grid-template-columns: 56px 1fr; }
+    .seg .text, .flags { grid-column: 1 / -1; }
+  }
 </style>
 </head>
 <body>
 <div class="topbar">
+  <div class="row">
+    <a class="back" href="/">&larr; Studio</a>
+  </div>
   <div class="row">
     <div class="title"><span id="fileName">{{ filename }}</span>
       <small id="summary">Loading…</small></div>
@@ -67,7 +100,6 @@
     <button id="exportBtn">Export</button>
     <button id="signoffBtn" title="Confirm you have checked this transcript against the recording">Sign off</button>
     <button id="historyBtn">History</button>
-    <a href="/">Back</a>
   </div>
   <div class="player" id="player"></div>
   <div class="speakers" id="speakers"></div>
