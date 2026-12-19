@@ -1,0 +1,17 @@
+# Loaded by Grafana at start-up. Values in ${...} come from the environment:
+# docker-compose.yml sets them for the three-container setup, and
+# runpod/start.sh sets them for the all-in-one image.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: ${PROMETHEUS_URL}
+    isDefault: true
+    editable: false
+    basicAuth: ${PROMETHEUS_BASIC_AUTH}
+    basicAuthUser: ${PROMETHEUS_USER}
+    secureJsonData:
+      basicAuthPassword: ${PROMETHEUS_PASSWORD}

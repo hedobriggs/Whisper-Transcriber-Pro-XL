@@ -1,0 +1,61 @@
+# All-in-one image for RunPod (or any single-container GPU host):
+# the transcriber, Prometheus and Grafana run together under supervisord,
+# with a ready-made Grafana dashboard. See docs/run-on-runpod.md.
+#
+#   docker build -f Dockerfile.runpod -t whisper-transcriber-runpod .
+#
+# Build without speaker labels (about 3 GB smaller):
+#   docker build -f Dockerfile.runpod --build-arg WITH_DIARIZATION=0 -t whisper-transcriber-runpod .
+
+ARG PROMETHEUS_VERSION=v3.17.0
+ARG GRAFANA_VERSION=13.4.0
+
+FROM prom/prometheus:${PROMETHEUS_VERSION} AS prometheus
+FROM grafana/grafana:${GRAFANA_VERSION}-ubuntu AS grafana
+
+FROM python:3.11-slim
+
+ARG WITH_DIARIZATION=1
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ffmpeg ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=prometheus /bin/prometheus /usr/local/bin/prometheus
+COPY --from=grafana /usr/share/grafana /usr/share/grafana
+
+WORKDIR /app
+
+COPY requirements.txt requirements-diarization.txt runpod/constraints.txt ./
+# nvidia-cublas-cu12 / nvidia-cudnn-cu12 give faster-whisper the CUDA 12 libraries
+# it needs on the GPU; nvidia-ml-py feeds the GPU panels in Grafana.
+RUN reqs="-r requirements.txt"; \
+    if [ "$WITH_DIARIZATION" = "1" ]; then reqs="-r requirements-diarization.txt"; fi; \
+    pip install --no-cache-dir -c constraints.txt $reqs \
+        nvidia-cublas-cu12 "nvidia-cudnn-cu12==9.*" nvidia-ml-py supervisor bcrypt
+
+ENV LD_LIBRARY_PATH=/usr/local/lib/python3.11/site-packages/nvidia/cublas/lib:/usr/local/lib/python3.11/site-packages/nvidia/cudnn/lib \
+    NVIDIA_VISIBLE_DEVICES=all \
+    NVIDIA_DRIVER_CAPABILITIES=compute,utility \
+    PYTHONUNBUFFERED=1 \
+    APP_PORT=5000 \
+    GRAFANA_PORT=3000 \
+    PROMETHEUS_PORT=9090
+
+COPY *.py ./
+COPY templates ./templates
+COPY static ./static
+COPY monitoring/grafana/provisioning /etc/grafana/provisioning
+COPY monitoring/grafana/dashboards /etc/grafana/dashboards
+COPY runpod/supervisord.conf /etc/supervisord.conf
+COPY runpod/start.sh /usr/local/bin/start.sh
+RUN chmod +x /usr/local/bin/start.sh && \
+    mkdir -p /etc/grafana/provisioning/plugins /etc/grafana/provisioning/alerting
+
+# Recordings, models and monitoring data live here. Mount a RunPod volume on it.
+VOLUME /workspace
+
+# Defaults; change them with APP_PORT, GRAFANA_PORT and PROMETHEUS_PORT.
+EXPOSE 5000 3000 9090
+
+CMD ["/usr/local/bin/start.sh"]

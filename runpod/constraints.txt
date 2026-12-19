@@ -1,0 +1,6 @@
+# Keep PyTorch on a CUDA 12 build. faster-whisper (CTranslate2) is built for
+# CUDA 12, and PyTorch 2.11+ on PyPI uses CUDA 13, which also needs a newer
+# GPU driver than many RunPod hosts have.
+torch==2.10.0
+torchaudio==2.10.0
+torchcodec==0.10.*

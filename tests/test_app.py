@@ -192,3 +192,21 @@ def test_user_management(client):
     client.get("/logout")
     assert client.post("/login", data={"username": "sam", "password": "long-enough-pw"}).status_code == 302
     assert client.get("/admin/users").status_code == 403
+
+
+def test_job_metrics_exported(client, fake_model):
+    from prometheus_client import REGISTRY
+
+    def value(name, **labels):
+        return REGISTRY.get_sample_value(name, labels) or 0.0
+
+    done = value("transcriber_jobs_total", status="done", model="base")
+    audio = value("transcriber_audio_seconds_total", model="base")
+    fake_model([fake_segment(0, 1, "Hello."), fake_segment(4, 5, "Bye.")])
+    login(client)
+    assert upload(client).status_code == 202
+    assert value("transcriber_jobs_total", status="done", model="base") == done + 1
+    assert value("transcriber_audio_seconds_total", model="base") == audio + 5
+    assert value("transcriber_jobs_running") == 0
+    text = client.get("/metrics").text
+    assert "transcriber_jobs_total" in text and "transcriber_jobs_queued" in text

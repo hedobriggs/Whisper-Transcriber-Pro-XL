@@ -28,7 +28,7 @@ human corrected.
 - **Audio-synced review editor:** click a timestamp to play from there, edit text in place, rename or merge speakers, then sign off.
 - **Exports:** Word (.docx, optional house template), plain text, SRT, VTT, CSV, MAXQDA, and a one-page AI disclosure sheet.
 - **Accountability:** named user accounts (admin / member), SHA-256 hashes of the recording and of each transcript version, and an append-only audit log of every upload, edit, sign-off and export.
-- **Monitoring:** Prometheus metrics at `/metrics`, with Prometheus and Grafana in the Docker Compose stack.
+- **Monitoring:** Prometheus metrics at `/metrics` (jobs, speed, queue, GPU, web requests) and a ready-made Grafana dashboard, either with Docker Compose or all in one container for RunPod.
 
 ## Architecture
 
@@ -84,7 +84,12 @@ Put `APP_PASSWORD`, `SECRET_KEY` and `GRAFANA_ADMIN_PASSWORD` in a `.env` file, 
 docker compose up --build
 ```
 
-App on http://127.0.0.1:5000, Prometheus on :9090, Grafana on :3000 (add Prometheus at `http://prometheus:9090` as a data source).
+App on http://127.0.0.1:5000, Prometheus on :9090, Grafana on :3000 with the Prometheus data source and the transcriber dashboard already set up.
+
+### On RunPod (one GPU container with Prometheus and Grafana inside)
+
+`Dockerfile.runpod` builds one image that runs the app, Prometheus and Grafana together, with ports set by
+`APP_PORT`, `GRAFANA_PORT` and `PROMETHEUS_PORT`. Step-by-step guide: [docs/run-on-runpod.md](docs/run-on-runpod.md).
 
 ## Settings
 
@@ -92,6 +97,7 @@ App on http://127.0.0.1:5000, Prometheus on :9090, Grafana on :3000 (add Prometh
 | --- | --- | --- |
 | `APP_PASSWORD` | random, printed at start-up | Password for the first `admin` account |
 | `SECRET_KEY` | random per start | Keeps people signed in across restarts |
+| `APP_PORT` | `5000` | Port the app listens on |
 | `DATA_DIR` | `./data` | Where recordings, transcripts and the audit log are stored |
 | `MAX_UPLOAD_MB` | `2048` | Largest upload accepted |
 | `WHISPER_DEVICE` | `auto` | `cpu` or `cuda` |

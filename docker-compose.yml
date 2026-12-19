@@ -32,6 +32,16 @@ services:
     image: grafana/grafana:latest
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      # Prometheus data source and the transcriber dashboard are set up automatically
+      - PROMETHEUS_URL=http://prometheus:9090
+      - PROMETHEUS_BASIC_AUTH=false
+      - PROMETHEUS_USER=
+      - PROMETHEUS_PASSWORD=
+      - GRAFANA_DASHBOARDS_DIR=/etc/grafana/dashboards
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/etc/grafana/dashboards/transcriber.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards
     ports:
       - "127.0.0.1:3000:3000"
     networks:
