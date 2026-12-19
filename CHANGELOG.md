@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.0.0] — Research Edition (unreleased)
+## [1.0.0] — Research Edition — 2026-12-19
 
 ### Security
 - Removed the hard-coded shared password; first-run admin password comes from `APP_PASSWORD` (or is generated and printed).
