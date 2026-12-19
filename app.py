@@ -17,6 +17,7 @@ If APP_PASSWORD is not set, a random one-time password is generated and
 printed at start-up. Set SECRET_KEY too so logins survive a restart.
 """
 
+import logging
 import os
 import secrets
 import uuid
@@ -30,6 +31,7 @@ import engine
 import exports
 import formatting
 import jobs
+import metrics
 import review
 import store
 
@@ -50,9 +52,10 @@ ALLOWED_MODELS = set(engine.MODEL_PROFILES)
 
 try:
     from prometheus_flask_exporter import PrometheusMetrics
-    metrics = PrometheusMetrics(app)
+    PrometheusMetrics(app)
 except ImportError:
     pass
+metrics.register_gpu_metrics()
 
 def current_user():
     return session.get("user")
@@ -817,10 +820,14 @@ def media(job_id):
 
 if __name__ == "__main__":
     print("\n🚀 Starting Whisper Transcriber Pro XL...")
-    print("   Open your browser to: http://127.0.0.1:5000")
+    port = int(os.environ.get("APP_PORT", "5000"))
+    print(f"   Open your browser to: http://127.0.0.1:{port}")
     if _PASSWORD_FROM_ENV:
         print("   Login password: set from APP_PASSWORD\n")
     else:
         print(f"   APP_PASSWORD not set. One-time password: {APP_PASSWORD}\n")
+    # Prometheus polls /metrics every few seconds; keep those out of the log
+    logging.getLogger("werkzeug").addFilter(
+        lambda record: "GET /metrics" not in record.getMessage())
     jobs.resume_pending()
-    app.run(host="0.0.0.0", port=5000, debug=False, threaded=True)
+    app.run(host="0.0.0.0", port=port, debug=False, threaded=True)

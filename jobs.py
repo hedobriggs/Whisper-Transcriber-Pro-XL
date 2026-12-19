@@ -8,17 +8,21 @@ Uploads are queued and processed one at a time by a worker thread, so a
 import os
 import queue
 import threading
+import time
 import traceback
 
 import audio
 import diarize
 import engine
 import formatting
+import metrics
 import store
 
 _queue: "queue.Queue[str]" = queue.Queue()
 _worker = None
 _worker_lock = threading.Lock()
+metrics.track_queue(_queue.qsize)
+metrics.init_models(engine.MODEL_PROFILES)
 
 
 def submit(job_id: str):
@@ -56,6 +60,10 @@ def process(job_id: str):
     speakers = opts.get("speakers", "off")
     asr_share = 0.8 if speakers != "off" else 1.0
     store.update_job(job_id, status="running", progress=0.0)
+    model = opts.get("model", "base")
+    started = time.monotonic()
+    metrics.job_started()
+    status, audio_seconds = "failed", 0.0
     temp_files = []
     try:
         media = job["media_path"]
@@ -67,7 +75,7 @@ def process(job_id: str):
         def progress(frac):
             store.update_job(job_id, progress=round(frac * asr_share, 3))
 
-        transcript = engine.transcribe(audio_path, profile=opts.get("model", "base"),
+        transcript = engine.transcribe(audio_path, profile=model,
                                        on_progress=progress)
         if speakers != "off":
             # diarize the original audio: noise reduction can blur voices together
@@ -83,11 +91,13 @@ def process(job_id: str):
             "speakers": speakers, "enhance": bool(opts.get("enhance", True)),
             "segments": len(draft["segments"]),
             "flagged": sum(1 for seg in draft["segments"] if seg["flags"])})
+        status, audio_seconds = "done", transcript.duration or 0.0
     except Exception as e:  # keep the worker alive
         traceback.print_exc()
         store.update_job(job_id, status="failed", error=str(e))
         store.log("failed", job_id, "system", details={"error": str(e)})
     finally:
+        metrics.job_finished(status, model, time.monotonic() - started, audio_seconds)
         for path in temp_files:
             if os.path.exists(path):
                 os.remove(path)
