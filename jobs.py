@@ -13,6 +13,7 @@ import traceback
 import audio
 import diarize
 import engine
+import formatting
 import store
 
 _queue: "queue.Queue[str]" = queue.Queue()
@@ -74,9 +75,7 @@ def process(job_id: str):
             temp_files.append(wav)
             diarize.diarize(wav, transcript, template=speakers,
                             num_speakers=opts.get("num_speakers"))
-            text = diarize.format_by_speaker(transcript)
-        else:
-            text = engine.format_with_paragraphs(transcript.segments)
+        text = formatting.transcript_text(transcript)
         draft = transcript.to_dict()
         store.update_job(job_id, status="done", progress=1.0, text=text, transcript=draft)
         store.log("transcribed", job_id, "system", store.sha256_json(draft), {

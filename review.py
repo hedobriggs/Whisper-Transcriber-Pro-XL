@@ -3,8 +3,8 @@
 import re
 from typing import Tuple
 
-import diarize
 import engine
+import formatting
 
 MAX_SEGMENT_CHARS = 5000
 MAX_NAME_CHARS = 60
@@ -61,11 +61,7 @@ def apply_edits(current: dict, payload: dict) -> Tuple[dict, str]:
     used = {seg.speaker for seg in transcript.segments}
     transcript.speaker_names = {k: v for k, v in clean_names.items() if k in used}
 
-    if transcript.speaker_names:
-        text = diarize.format_by_speaker(transcript)
-    else:
-        text = engine.format_with_paragraphs(transcript.segments)
-    return transcript.to_dict(), text
+    return transcript.to_dict(), formatting.transcript_text(transcript)
 
 
 def diff(before: dict, after: dict) -> dict:

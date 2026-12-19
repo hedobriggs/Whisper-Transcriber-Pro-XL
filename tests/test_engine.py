@@ -34,7 +34,7 @@ def test_paragraphs_break_on_long_pauses():
     segs = [{"start": 0, "end": 1, "text": "One."},
             {"start": 1.5, "end": 2, "text": "Two."},
             {"start": 5, "end": 6, "text": "Three."}]
-    assert engine.format_with_paragraphs(segs) == "One. Two.\n\nThree."
+    assert engine.format_with_paragraphs(segs) == "[00:00:00] One. Two.\n\n[00:00:05] Three."
 
 
 def test_unknown_profile_rejected():

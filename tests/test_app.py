@@ -44,7 +44,7 @@ def test_unknown_model_rejected(client):
 
 
 def test_job_runs_and_is_saved(client, fake_model):
-    fake_model([fake_segment(0, 1, "Hello"), fake_segment(4, 5, "Thanks for watching")])
+    fake_model([fake_segment(0, 1, "Hello."), fake_segment(4, 5, "Thanks for watching")])
     login(client)
     r = upload(client, project="Taste test")
     assert r.status_code == 202
@@ -53,7 +53,7 @@ def test_job_runs_and_is_saved(client, fake_model):
     job = client.get(f"/api/jobs/{job_id}").get_json()
     assert job["status"] == "done", job
     assert job["progress"] == 1.0
-    assert job["text"] == "Hello\n\nThanks for watching"
+    assert job["text"] == "[00:00:00] Hello.\n\n[00:00:04] Thanks for watching"
     assert job["flagged"] == 1
     assert job["project"] == "Taste test"
     assert "media_path" not in job

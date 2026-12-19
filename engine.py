@@ -158,16 +158,7 @@ def transcribe(audio_path: str, profile: str = "base", language: Optional[str] =
     )
 
 
-def format_with_paragraphs(segments, pause_threshold: float = 2.0) -> str:
-    """Join segments into paragraphs, breaking on pauses longer than the threshold."""
-    if not segments:
-        return ""
-    get = (lambda s, k: s[k]) if isinstance(segments[0], dict) else getattr
-    paragraphs, current = [], [get(segments[0], "text").strip()]
-    for prev, seg in zip(segments, segments[1:]):
-        if get(seg, "start") - get(prev, "end") > pause_threshold:
-            paragraphs.append(" ".join(current))
-            current = []
-        current.append(get(seg, "text").strip())
-    paragraphs.append(" ".join(current))
-    return "\n\n".join(paragraphs)
+def format_with_paragraphs(segments) -> str:
+    """Readable paragraphs without speaker labels (see formatting.py)."""
+    import formatting
+    return formatting.render_text(formatting.paragraphs(segments))
